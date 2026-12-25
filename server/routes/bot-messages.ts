@@ -40,6 +40,7 @@ import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { extractSteerImages } from "../turn-images.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
+import { ownerCommandStarted } from "../owner-thread-command.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
 import { ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
 import { noteTypedSend } from "../typed-sends.ts";
@@ -64,6 +65,7 @@ type CardAnswer = { botId: string; botName?: string; threadId: string; requestId
 type Behavior = "allow" | "deny" | "answer";
 
 export interface BotMessageRouteDeps extends RequestAnswers {
+  ownerChat?(auth: RequestAuth): boolean;
   ownsPointUpload?(auth: RequestAuth, name: string): boolean;
   pointEnabled?(): boolean;
   admitSpeech?: import("./speech-approvals.ts").AdmitSpeech;
@@ -416,6 +418,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const notedSession = auth.kind === "session" && sendId ? noteSendingSession(threadId, sendId, auth.session.id) : false;
       // Only a new line the send itself adds: a repeat or a collision must not lend the proof to a line already there or waiting.
       const fresh = sendId && !guarded && !press && !appSent && !retried;
+      const settleCommand = fresh && notedSession && auth.kind === "session" && !auth.session.token && deps.ownerChat?.(auth)
+        ? ownerCommandStarted(threadId, sendId!, text) : undefined;
       if (pressKey) pressesInFlight.set(pressKey, sendId);
       const settleSend = fresh && ownersOwnSend ? ownWindowSendStarting(threadId, sendId, text, auth.kind === "loopback" && auth.companionDevice ? "companion" : "window")
         : fresh && auth.kind === "session" && auth.scopes.includes("admin") && sender?.id ? settingsSendStarting(threadId, sendId, text, sender.id) : undefined;
@@ -427,7 +431,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           ...(apps?.length && !press && !appSent ? { apps } : {}),
           ...(body.tagAnswers === true && !press && !appSent ? { tagAnswers: true as const } : {}),
         }, guardedStart);
-        settleSend?.(true);
+        settleSend?.(true); settleCommand?.(true);
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
@@ -435,7 +439,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
       } catch (error) {
         slot?.release();
-        settleSend?.(false);
+        settleSend?.(false); settleCommand?.(false);
         if (notedSession) forgetSendingSession(threadId, sendId!);
         if (error instanceof DirectSendRefused) return json(res, error.status, error.body);
         throw error;

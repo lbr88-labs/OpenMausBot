@@ -643,6 +643,7 @@ import { createThreadPagesHost } from "./host/thread-pages-host.ts";
 import { createNotificationRoutes, notificationListedFor } from "./routes/notifications.ts";
 import { createDirectRoutes } from "./routes/direct-messages.ts"; import { createTodayRoutes } from "./routes/today.ts"; import { createInboxRoutes } from "./routes/inbox.ts"; import { createSidebarSectionRoutes } from "./routes/sidebar-sections.ts";
 import { createToolTimingRoute, createUsageRoutes } from "./routes/usage.ts"; import { createPrivateRecords } from "./host/private-records.ts"; import { createPublishedApps } from "./host/published-apps.ts"; import { savedNetlifyToken } from "./host/netlify-sites.ts"; import { createIncludedHosting } from "./host/included-hosting.ts"; import { createAppPublisher } from "./host/app-publisher.ts"; import { createPublishedAppsRoutes } from "./routes/published-apps.ts";
+import { ownerCommand } from "./owner-thread-command.ts";
 import { createBotMessageRoutes } from "./routes/bot-messages.ts";
 import { clearInternalTurn, isInternalTurn, markInternalTurn } from "./internal-turns.ts"; import { createFirstReplyRescue } from "./first-reply-rescue.ts";
 import { createReactionRoutes } from "./routes/reactions.ts";
@@ -1868,6 +1869,7 @@ const directTurnDispatchClaims = createDispatchClaims<DirectTurnDispatchClaim>()
 const directTurnGenerationByThread = new Map<string, string>();
 // Latest direct request per thread, kept past Stop until completion or failure cleanup; unknown continuations deliberately lose proof.
 const directRequestOwners = new Map<string, {
+  finishThread?: { archive: boolean; botId: string };
   generation: string; dispatchedSelection?: ModelSelection; messageId?: string; reportAnchor?: ReportAnchor; generations: Set<string>; turnId: string | null; stopped?: boolean; autoEffort?: ModelSelection;
   automation?: RoutineRunTrigger; automationRunId?: string;
   origin?: WorkOrigin; personLine?: true; kind?: TurnKind;
@@ -4994,6 +4996,18 @@ bus.subscribe((event: RuntimeEvent) => {
         ...(handoffPath ? { cap: { note: STEP_CAP_NOTE, handoffPath } } : {}), ...(event.ok ? {} : { failure: { text: failure ?? "", stopReason: event.stopReason, ...continueAfterLimit.usageLimitStop(event.threadId, stop?.flags) } }) };
       const owner = directFollowupTurns.complete(event.threadId, event.turnId, outcome);
       if (owner) {
+        const request = directRequestOwners.get(event.threadId);
+        if (request?.finishThread && request.generation === owner.generation) {
+          const { archive, botId } = request.finishThread;
+          delete request.finishThread;
+          const task = store.taskByThread(botId, event.threadId);
+          const bot = store.bot(botId);
+          if (event.ok && !request.stopped && bot && task && queuedThreadPosition(botId, event.threadId) === null &&
+              !coordinator.awaitingAnswer(event.threadId) && !coordinator.activeDirect(event.threadId)) {
+            store.setTaskClosedBy(botId, event.threadId, { botId, name: bot.name, at: Date.now() });
+            if (archive && !task.pinned) store.patchTask(botId, event.threadId, { archivedAt: Date.now() });
+          }
+        }
         settleDirectCoordination(owner.generation, withLimitNote(outcome, peerLimitResend.ended(event, owner.generation, Boolean(handoffPath))));
         settleDirectFollowup(owner.generation);
       } else peerLimitResend.endedUnbound(event, Boolean(handoffPath));
@@ -11776,7 +11790,7 @@ ROUTES.push(createSharedComputerRoutes({ enabled: (auth) => lendingEnabled() || 
   cloudHomeLender: CLOUD_HOME ? CLOUD_HOME_LENDER : null, principal: sessionLendingPrincipal, personKey: (session) => lendingPersonKey(session, ownHome.ownServer()), power: () => cloudPower, links: CLOUD_HOME ? deviceLinks : null, upgrades, asks: computerAsks?.asks ?? null, answerer: cardAnswererFor }));
 const uploadSenders = createUploadSenders(DATA_DIR, ATTACHMENTS_DIR); const messageUploads = uploadsFor(createUploadOwners(DATA_DIR), Boolean(CLOUD_TEAM), (auth, name) => uploadSenders.note(name, messageSender(auth)?.id));
 // `routines` is assigned at boot, so it is read per request.
-ROUTES.push(createBotMessageRoutes({ admitSpeech: speechRegistration?.admitSpeech,
+ROUTES.push(createBotMessageRoutes({ ownerChat: (auth) => ownHome.owner(auth), admitSpeech: speechRegistration?.admitSpeech,
   ownsPointUpload: messageUploads.ownsPoint, pointEnabled: () => cfg.features?.pointAndAsk === true, speechAllowed: (auth, botId, threadId) => {
     if (auth.kind === "session" ? !sessions.isLive(auth.session.id) : !auth.companionDevice || !DESKTOP_MANAGED || CLOUD_TEAM) return false;
     const visible = visibleTo(viewerFor(auth));
@@ -12913,6 +12927,22 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         return json(res, 200, { bots: [...bots, ...botLink.link.agents().filter((one) => linkedRoster.reaches(sender, one.id)), ...remoteHandoff.agents()], elsewhere: placesElsewhere.roster("tool", botLink.reaches) || undefined });
       }
       if (await dispatchRoutes([createInternalThreadRoutes({
+        ownerRequested: (target, archive) => {
+          const source = internalCapability.threadId;
+          const request = directRequestOwners.get(source);
+          if (internalCapability.depth || internalCapability.roomHandoffId || internalCapability.replay ||
+              store.groupByThread(source) || !request?.personLine || request.automation || request.generation !== internalCapability.generation ||
+              turnOrigin(internalCapability).kind !== "user" || !ownHome.ownServer() || !request.messageId) return false;
+          const line = store.messagesFor(source).find(m => m.id === request.messageId);
+          return ownerCommand(source, line, target, archive, () => [
+            ...store.tasks(internalSender.id),
+            ...store.groups.filter(g => !g.dm && g.memberIds.includes(internalSender.id)).flatMap(g => store.groupTasks(g.id)),
+          ]);
+        },
+        finishCurrent: (archive) => {
+          const request = directRequestOwners.get(internalCapability.threadId);
+          if (request) request.finishThread = { archive, botId: internalSender.id };
+        },
         store, coordinator, from: internalSender, fromThreadId: internalCapability.threadId,
         ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)), mainThreadTasks,
         roomFeedsBot,

@@ -29,6 +29,8 @@ interface ThreadRow {
 
 /** Only dispatch inside the internal capability gate: `from` and `fromThreadId` come from the caller's capability. */
 export function createInternalThreadRoutes(deps: {
+  ownerRequested?(target: string, archive: boolean): boolean;
+  finishCurrent?(archive: boolean): void;
   store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "appendMessage" | "patchTask" | "setTaskClosedBy" | "renameTask" | "patchBot" | "group" | "groupTasks" | "groupByThread" | "groupTaskByThread" | "patchGroupTask" | "markGroupThreadUnread" | "createProject">;
   coordinator: Pick<Coordinator, "threadActivity" | "awaitingAnswer" | "activeDirect" | "releaseParkedIn" | "requestedFrom">;
   from: BotRecord;
@@ -259,12 +261,12 @@ export function createInternalThreadRoutes(deps: {
         if (task.closedAt === undefined) closeRoomThreadAtTurnEnd(threadId, from);
         return json(res, 200, { closed: true, room: true, threadId, title: task.title, ...(task.closedAt !== undefined ? { alreadyClosed: true } : {}) });
       }
-      // Security invariant: only the bot recorded as the opener may close a room thread. A thread with no `openedByBotId`
+      // Without a verified owner command, only the opener or its authorized chief can close a room thread. A thread with no `openedByBotId`
       // is the person's, whatever a bot posted into it first: a person's empty thread and a bot's first post are one
       // thread's whole history, and no record says which of them made it.
       const openerId = task.openedByBotId;
       const opener = openerId ? store.bot(openerId) : undefined;
-      if (openerId !== from.id && !(opener && chiefTidies(from, { openedBy: { botId: opener.id, name: opener.name, at: task.createdAt } }, opener, opener))) {
+      if (!(openerId === undefined && deps.ownerRequested?.(threadId, archiveAsked)) && openerId !== from.id && !(opener && chiefTidies(from, { openedBy: { botId: opener.id, name: opener.name, at: task.createdAt } }, opener, opener))) {
         return json(res, 403, { error: openerId === undefined
           ? "that room thread is the person's — only the bot that opened a room thread, or a Chief of Staff over one a bot opened, may close it"
           : "that room thread is not yours to close — only the bot that opened it, or a Chief of Staff, can" });
@@ -297,6 +299,10 @@ export function createInternalThreadRoutes(deps: {
     if (!owner || !task || !shownOne(threadId)) return json(res, 404, { error: "no such thread — call list_threads for the ones you can see" });
     if (owner.id !== from.id && task.openedBy?.botId !== from.id && !chiefTidies(from, task, task.openedBy ? store.bot(task.openedBy.botId) : undefined, owner)) {
       return json(res, 403, { error: "that thread is not yours to close — only the bot that opened it, its own bot, or (for a thread a bot opened) a Chief of Staff can" });
+    }
+    if (threadId === fromThreadId && owner.id === from.id && deps.finishCurrent && deps.ownerRequested?.(threadId, archiveAsked)) {
+      deps.finishCurrent(archiveAsked);
+      return json(res, 200, { deferred: true, archive: archiveAsked && !task.pinned, pinned: task.pinned === true });
     }
     if (threadId === fromThreadId) return json(res, 400, { error: "you cannot close the thread you are speaking in — finish your turn instead" });
     const otherWork = deps.threadBusy(owner.id, threadId) || deps.queuedThreadPosition(owner.id, threadId) !== null || coordinator.activeDirect(threadId, true);

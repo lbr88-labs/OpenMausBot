@@ -55,6 +55,7 @@ export async function callListThreadsTool(args: Json, context: ToolCallContext):
 
 /** close_thread's reply: what closing did, or that the thread was already closed and by whom, and whether the person's sidebar still shows it. */
 export function closedThreadText(r: Json): string {
+  if (r.deferred === true) return "Requested " + (r.archive ? "closure and archiving" : "closure") + " after this reply succeeds and no work remains." + (r.pinned ? " Pinned threads stay visible." : "");
   if (r.room === true) {
     if (r.closedNow === true) {
       const title = `#${String(r.title)}`;

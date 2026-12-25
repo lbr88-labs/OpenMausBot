@@ -587,10 +587,11 @@ describe("list_threads on a bot with many threads (server/routes/internal-thread
 });
 
 describe("close_thread with archive (server/routes/internal-threads.ts)", () => {
-  function setup(owned: Record<string, TaskRecord[]>, body: unknown, onPatch?: (task: TaskRecord, patch: Partial<TaskRecord>) => void) {
+  function setup(owned: Record<string, TaskRecord[]>, body: unknown, onPatch?: (task: TaskRecord, patch: Partial<TaskRecord>) => void, finish?: (archive: boolean) => void) {
     const patches: Array<{ threadId: string; patch: Partial<TaskRecord> }> = [];
     const closed: string[] = [];
     const route = createInternalThreadRoutes({
+      finishCurrent: finish, ownerRequested: () => !!finish,
       store: { groupByThread: () => undefined, bot: (id: string) => [lead, ops].find((bot) => bot.id === id), bots: [lead, ops], tasks: (id: string) => owned[id] ?? [],
         taskByThread: (botId: string, threadId: string) => owned[botId]?.find((one) => one.threadId === threadId) ?? null,
         appendMessage: () => {}, patchTask: (botId: string, threadId: string, patch: Partial<TaskRecord>) => {
@@ -614,6 +615,16 @@ describe("close_thread with archive (server/routes/internal-threads.ts)", () => 
     return { close, closed, archivedIds };
   }
   const opened = { botId: lead.id, name: lead.name, at: 5 };
+
+  it("defers the current private thread only for an owner request", async () => {
+    const tasks = { [lead.id]: [task("t-own", "Here")] };
+    const seen: boolean[] = [];
+    expect((await setup(tasks, {archive:true}).close("t-own")).status).toBe(400);
+    const allowed = setup(tasks, {archive:true}, undefined, value => seen.push(value));
+    expect(await allowed.close("t-own")).toMatchObject({status:200,body:{deferred:true,archive:true}});
+    expect(seen).toEqual([true]);
+    expect(allowed.closed).toEqual([]);
+  });
 
   it("archives a thread it may close when asked, and only then", async () => {
     const owned = { [ops.id]: [task("t-done", "Export CSV", opened), task("t-keep", "Report", opened)] };
@@ -662,7 +673,7 @@ describe("a room's threads for a bot (server/routes/internal-threads.ts)", () =>
   const room = { id: "room-1", name: "Ops room", dm: false, memberIds: [lead.id, ops.id] };
   const roomTask = (threadId: string, title: string, extra: Record<string, unknown> = {}) => ({ threadId, title, createdAt: 1, ...extra });
 
-  function setup(threads: Record<string, unknown>[], body: unknown = {}, opts: { memberIds?: string[]; feeds?: boolean; dm?: boolean; messages?: Record<string, Record<string, unknown>[]> } = {}) {
+  function setup(threads: Record<string, unknown>[], body: unknown = {}, opts: { requested?: string; memberIds?: string[]; feeds?: boolean; dm?: boolean; messages?: Record<string, Record<string, unknown>[]> } = {}) {
     const byId = new Map(threads.map((one) => [String(one.threadId), one]));
     const patches: Array<[string, Record<string, unknown>]> = [];
     const unreadCleared: string[] = [];
@@ -684,6 +695,7 @@ describe("a room's threads for a bot (server/routes/internal-threads.ts)", () =>
         appendMessage: (threadId: string) => { appended.push(threadId); return {}; },
       } as never,
       coordinator: {} as never,
+      ownerRequested: (id, archive) => opts.requested === id && archive,
       roomFeedsBot: () => opts.feeds ?? true,
       from: lead, fromThreadId: "t-own", ownsThread: () => true, shown: () => true, mainThreadTasks: () => [],
       threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "",
@@ -726,6 +738,13 @@ describe("a room's threads for a bot (server/routes/internal-threads.ts)", () =>
       expect((await list("room-1")).status).toBe(404);
     }
     expect((await setup([]).list("room-9")).status).toBe(404);
+  });
+
+  it("allows a named owner thread while retaining membership and busy guards", async () => {
+    const attempt = (extra = {}, feeds = true) => setup([roomTask("t-person", "Mine", extra)], { archive:true }, { requested:"t-person", feeds }).close("t-person");
+    expect(await attempt()).toMatchObject({status:200,body:{archived:true}});
+    expect((await attempt({working:true})).status).toBe(409);
+    expect((await attempt({},false)).status).toBe(404);
   });
 
   it("closes and archives a room thread it opened", async () => {
