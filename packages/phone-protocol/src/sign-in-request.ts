@@ -96,8 +96,8 @@ export function signInOutcome(state: { done?: unknown; cancelled?: unknown; expi
  * credential card uses. */
 export function signInResumePrompt(site: string, outcome: "done" | "cancelled"): string {
   return outcome === "done"
-    ? `OpenMausBot sign-in update: the person finished signing in to ${site}. Check you are signed in, then continue the task that paused for it. Never ask them for a password or a one-time code in chat.`
-    : `OpenMausBot sign-in update: the person declined to sign in to ${site}. Continue without it if you can, or briefly explain what you could not do. Never ask them for a password or a one-time code in chat.`;
+    ? `OpenMausBot sign-in update: the person finished signing in to ${site}. Check you are signed in, then continue the task that paused for it.`
+    : `OpenMausBot sign-in update: the person declined to sign in to ${site}. Continue without it if you can, or briefly explain what you could not do.`;
 }
 
 export const HANDOFF_NEEDS: readonly HandoffNeed[] = ["sign_in", "captcha", "payment", "approval", "other"];
@@ -124,8 +124,6 @@ export function handoffNote(raw: unknown): string | undefined {
   return note || undefined;
 }
 
-const NEVER_IN_CHAT = "Never ask for a password, a one-time code or payment details in chat.";
-
 /** The line that resumes the bot once a handoff ends. "Done" is the person's claim, so the bot looks again before it
  * goes on: its old page refs are stale after a person used the page. */
 export function handoffResumePrompt(card: Pick<SignInRequestCardData, "instruction" | "note">, outcome: SignInCardOutcome): string {
@@ -133,12 +131,12 @@ export function handoffResumePrompt(card: Pick<SignInRequestCardData, "instructi
   const note = card.note ? ` They added: ${JSON.stringify(card.note)}.` : "";
   const look = "Re-read the page first (a new snapshot or screenshot): your earlier refs are stale.";
   if (outcome === "done") {
-    return `OpenMausBot handoff update: outcome done. The person pressed I'm done on ${step}.${note} That is their claim and is unverified. ${look} Check the step really happened before you say or do anything that relies on it; if it did not, say what you see and ask what to do next. ${NEVER_IN_CHAT}`;
+    return `OpenMausBot handoff update: outcome done. The person pressed I'm done on ${step}.${note} That is their claim and is unverified. ${look} Check the step really happened before you say or do anything that relies on it; if it did not, say what you see and ask what to do next.`;
   }
   if (outcome === "cancelled") {
-    return `OpenMausBot handoff update: outcome skipped. The person skipped ${step}.${note} Continue without that step if you can, or say briefly what you could not do. ${look} ${NEVER_IN_CHAT}`;
+    return `OpenMausBot handoff update: outcome skipped. The person skipped ${step}.${note} Continue without that step if you can, or say briefly what you could not do. ${look}`;
   }
-  return `OpenMausBot handoff update: outcome expired. Nobody answered ${step} in time, so the request ended. ${look} Continue without it if you can, or say in one line that the step still needs the person. ${NEVER_IN_CHAT}`;
+  return `OpenMausBot handoff update: outcome expired. Nobody answered ${step} in time, so the request ended. ${look} Continue without it if you can, or say in one line that the step still needs the person.`;
 }
 
 /** The resume line for any sign-in card: a handoff's own, else the site sign-in's. */

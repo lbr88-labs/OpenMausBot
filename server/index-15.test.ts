@@ -925,7 +925,8 @@ describe("bot memory API", () => {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
       const withComputer = await api("GET", `/api/bots/${bot.id}/system-prompt`);
-      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("Local VM is an isolated desktop");
+      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).not.toContain("A request naming another place does not move these tools");
+      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).not.toContain("Do not substitute the provider's own desktop");
       const computerSection = withComputer.body.sections.find((section: { id: string }) => section.id === "computer");
       expect(computerSection.text).toContain(SIGN_IN_PROMPT);
       expect(computerSection.text).not.toMatch(/never type their (?:credentials|password)/i);

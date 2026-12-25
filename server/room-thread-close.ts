@@ -8,6 +8,7 @@ type CloseStore = Pick<Store, "groupByThread" | "groupTaskByThread" | "patchGrou
 /** A bot's close of the room thread its turn speaks in waits for that turn to end, so its own reply does not open the
  * thread again. Keyed by thread: a room thread has one speaker at a time. */
 const closesAtTurnEnd = new Map<string, RoomThreadCloser>();
+const archivesAtTurnEnd = new Set<string>();
 
 export function setRoomThreadClosed(store: Pick<Store, "patchGroupTask">, groupId: string, threadId: string, by: RoomThreadCloser | null) {
   return store.patchGroupTask(groupId, threadId, { closed: by ? { at: Date.now(), by } : null });
@@ -24,6 +25,10 @@ export function closeRoomThreadAtTurnEnd(threadId: string, bot: { id: string; na
   closesAtTurnEnd.set(threadId, { kind: "bot", id: bot.id, name: bot.name });
 }
 
+export function archiveRoomThreadAtTurnEnd(threadId: string): void {
+  archivesAtTurnEnd.add(threadId);
+}
+
 /** A close that takes effect now: the patch, and whoever is told about it, as a close settled at the end of a turn does. */
 export function closeRoomThreadNow(store: Pick<Store, "patchGroupTask">, groupId: string, threadId: string, by: RoomThreadCloser): void {
   const closed = setRoomThreadClosed(store, groupId, threadId, by);
@@ -32,11 +37,15 @@ export function closeRoomThreadNow(store: Pick<Store, "patchGroupTask">, groupId
 
 export function settleRoomThreadClose(store: Pick<Store, "groupTaskByThread" | "patchGroupTask">, groupId: string, threadId: string): void {
   const by = closesAtTurnEnd.get(threadId);
-  if (!by) return;
+  const archive = archivesAtTurnEnd.has(threadId);
   closesAtTurnEnd.delete(threadId);
+  archivesAtTurnEnd.delete(threadId);
   const task = store.groupTaskByThread(groupId, threadId);
-  if (!task || task.closedAt !== undefined) return;
-  closeRoomThreadNow(store, groupId, threadId, by);
+  if (!task) return;
+  if (by && task.closedAt === undefined) closeRoomThreadNow(store, groupId, threadId, by);
+  if (archive && task.pinned !== true && store.groupTaskByThread(groupId, threadId)?.archivedAt === undefined) {
+    store.patchGroupTask(groupId, threadId, { archivedAt: Date.now() });
+  }
 }
 
 /** A person's line or a bot's reply in a closed room thread opens it again, so nothing new hides under a fold. A
@@ -46,7 +55,10 @@ function reopenOnLine(store: CloseStore, threadId: string, line: Line): void {
   const person = line.role === "user";
   if (!person && !isReply(line)) return;
   const asked = closesAtTurnEnd.get(threadId);
-  if (person || (asked && line.from?.botId !== undefined && line.from.botId !== asked.id)) closesAtTurnEnd.delete(threadId);
+  if (person || (asked && line.from?.botId !== undefined && line.from.botId !== asked.id)) {
+    closesAtTurnEnd.delete(threadId);
+    archivesAtTurnEnd.delete(threadId);
+  }
   const group = store.groupByThread(threadId);
   if (!group || group.dm) return;
   if (store.groupTaskByThread(group.id, threadId)?.closedAt !== undefined) setRoomThreadClosed(store, group.id, threadId, null);

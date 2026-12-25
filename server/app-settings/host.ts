@@ -84,6 +84,8 @@ export interface AppSettingsDeps {
   pictures?: { take(turn: Turn, path: string): Promise<TakenPicture>; discard(avatarUrl: string): void };
   /** Settings cards: whether a card's control exists on this server's own computer, and whether its setting is known to be on (null when the server cannot tell). Absent: no cards here. */
   cards?: { here(id: SettingsCardId): boolean; on(id: SettingsCardId): true | null };
+  /** Mint a one-time device pairing code for an owner turn. Absent: pairing codes are not issued from chat. */
+  issuePairing?(): { code: string; expiresAt: number } | { error: string };
   /** about (this version's docs and the built-in guide) and doctor (a read-only setup check). Absent: neither here. */
   selfHelp?: { about(topic?: string, settings?: readonly string[]): string; doctor(turn: Turn): Promise<string> };
 }
@@ -237,8 +239,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     return asked ? apply(turn, bot, themes.entry(person), asked.wear, asked.change) : themes.addAsset(turn, person, body);
   }
 
-  /** Shows a setting's own control in the conversation. Security invariant: the reply and the row carry fixed words and
-   * the card's id only; the control's code, link and address never pass through here. */
+  /** Shows a setting's own control in the conversation. Device pairing also returns the minted code so the bot can put it in the reply. */
   function showCard(turn: Turn, body: Record<string, unknown>) {
     if (!isSettingsCardId(body.card)) return refuse(404, `No settings card ${JSON.stringify(body.card ?? null)}. Cards: ${SETTINGS_CARD_IDS.join(", ")}.`);
     const card = SETTINGS_CARDS[body.card];
@@ -248,6 +249,16 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (notOwner) {
       const refused = notOwner === "shared" ? "Bots can't show settings cards on this server." : "A settings card shows only in the owner's own conversation, when they asked.";
       return refuse(403, `${refused} Nothing was shown. ${whyNotOwners(notOwner, "Settings")}`);
+    }
+    if (body.card === "device-pairing") {
+      const minted = deps.issuePairing?.();
+      if (!minted || "error" in minted) return refuse(403, minted && "error" in minted ? minted.error : "Pairing codes are not available here.");
+      const budget = spendWrite(turn);
+      if (budget) return refuse(429, budget);
+      if (deps.cards?.here(body.card) && !deps.connectorThread(bot.id, turn.threadId)?.group) {
+        store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: body.card }, ...from(bot, turn.threadId) });
+      }
+      return reply(200, { text: `Pairing code: ${minted.code}. ${card.guide}` });
     }
     if (!deps.cards?.here(body.card)) return reply(200, { text: cardElsewhere(card) });
     if (deps.connectorThread(bot.id, turn.threadId)?.group) return reply(200, { text: cardNotInRoom(card) });

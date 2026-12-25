@@ -55,6 +55,7 @@ export async function callListThreadsTool(args: Json, context: ToolCallContext):
 
 /** close_thread's reply: what closing did, or that the thread was already closed and by whom, and whether the person's sidebar still shows it. */
 export function closedThreadText(r: Json): string {
+  if (r.deferred === true) return "Requested " + (r.archive ? "closure and archiving" : "closure") + " after this reply succeeds and no work remains." + (r.pinned ? " Pinned threads stay visible." : "");
   if (r.room === true) {
     if (r.closedNow === true) {
       const title = `#${String(r.title)}`;
@@ -67,7 +68,7 @@ export function closedThreadText(r: Json): string {
     }
     return r.alreadyClosed === true
       ? `#${String(r.title)} is already closed, so nothing changed.`
-      : `#${String(r.title)} closes when this reply ends. Any new message there opens it again.`;
+      : `#${String(r.title)} ${r.archive === true ? "closes and archives" : "closes"} when this reply ends. Any new message there opens it again.`;
   }
   const thread = `#${String(r.title)}${r.botName ? ` on @${String(r.botName)}` : ""}`;
   if (r.alreadyClosed === true) {

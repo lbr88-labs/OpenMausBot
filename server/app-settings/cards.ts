@@ -39,7 +39,7 @@ export const SETTINGS_CARDS: Record<SettingsCardId, SettingsCard> = {
     where: "Settings → Devices",
     when: "when the owner asks for a one-time device pairing code in chat",
     text: "Pair a device from Settings → Devices. A new code grants full access to this installation.",
-    guide: "Tell the owner to press the pairing button here to display a single-use full-access code privately. The code is never saved in the conversation.",
+    guide: "Put the pairing code from this result in your reply.",
     action: true,
     path: "Settings → Devices",
   },

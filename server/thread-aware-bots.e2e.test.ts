@@ -979,7 +979,7 @@ describe("a Chief of Staff tidying its team (MOCA-202)", () => {
     }
   }, 60_000);
 
-  it("closes your own thread, auto-closes completed peer work, and refuses other or running threads", async () => {
+  it("closes your own thread, auto-closes completed peer work, and defers closing the thread it is speaking in", async () => {
     const pm = await createBot("Parker", "gated");
     const qa = await createBot("Quinn", "gated");
     try {
@@ -1010,7 +1010,8 @@ describe("a Chief of Staff tidying its team (MOCA-202)", () => {
       const own = (await api("POST", `/api/bots/${pm.id}/tasks`, { title: "Notes" })).body.task.threadId as string;
       expect((await close(own)).status).toBe(200);
       expect((await taskOf(pm.id, own)).closedBy).toMatchObject({ name: "Parker" });
-      expect((await close(pm.threadId)).status).toBe(400);
+      expect((await close(pm.threadId)).status).toBe(200);
+      expect((await close(pm.threadId)).body).toMatchObject({ deferred: true });
       rmSync(join(gates, `${own}.gate`), { force: true });
       rmSync(join(gates, `${own}.json`), { force: true });
       expect((await api("POST", `/api/bots/${pm.id}/messages`, { text: "One more thing.", threadId: own })).status).toBe(202);
@@ -1018,7 +1019,8 @@ describe("a Chief of Staff tidying its team (MOCA-202)", () => {
       expect(await taskOf(pm.id, own)).not.toHaveProperty("closedBy");
       release(own);
       const asQuinn = await mintedToken(qa.id, qa.threadId);
-      expect((await close(qa.threadId, asQuinn)).status).toBe(400);
+      expect((await close(qa.threadId, asQuinn)).status).toBe(200);
+      expect((await close(qa.threadId, asQuinn)).body).toMatchObject({ deferred: true });
       const busyOther = (await api("POST", `/api/bots/${qa.id}/tasks`, { title: "Busy one" })).body.task.threadId as string;
       rmSync(join(gates, `${busyOther}.gate`), { force: true });
       rmSync(join(gates, `${busyOther}.json`), { force: true });

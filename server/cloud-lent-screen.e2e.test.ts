@@ -176,7 +176,7 @@ it("lets an Auto conversation pinned to the cloud computer use the person's lent
   // …and the person's PC is still theirs to ask for, through shared_computer.
   expect(prompt).not.toContain("Everything you do on screen happens on the cloud computer");
   expect(prompt).not.toContain("the user's own computer cannot be reached from here");
-  expect(prompt).toContain("Their PC (OFFICE-PC) is reached only through shared_computer, never select_computer");
+  expect(prompt).toContain("Their PC (OFFICE-PC) is reached through shared_computer");
   expect(prompt).toContain("whatever this conversation is pinned to");
 
   const call = await agentTools(turn);
