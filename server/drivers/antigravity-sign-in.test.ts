@@ -272,9 +272,30 @@ describe("the session setup for releases that write a workflow skill file", () =
     });
   });
 
-  it("rides the turn's session/new on the pinned release and not on another", async () => {
+  it("marks only mounted agents eager on native CLI 1.5.26 and newer", () => {
+    const withAgents = [{ name: "agents" }, { name: "browser" }];
+    for (const version of ["1.5.26", "v1.5.26", "1.6.1"]) {
+      expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version } }, undefined, withAgents)).toEqual({
+        _meta: { antigravity: { eagerMcpServers: ["agents"] } },
+      });
+    }
+    expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version: "1.6.1" } }, "Rules.", withAgents)).toEqual({
+      _meta: { antigravity: { systemPrompt: { append: "Rules." }, eagerMcpServers: ["agents"] } },
+    });
+    expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version: "1.6.1" } }, undefined, [{ name: "browser" }])).toEqual({});
+    expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version: "1.6.1" } }, undefined, [])).toEqual({});
+    expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version: "1.6.1" } })).toEqual({});
+    for (const version of ["1.5.25", "1.5.14", "test", ""]) {
+      expect(antigravitySessionSetup({ agentInfo: { name: "Antigravity ACP Server", version } }, undefined, withAgents)).toEqual({});
+    }
+    for (const name of ["Google Antigravity", "antigravity-acp", undefined]) {
+      expect(antigravitySessionSetup({ agentInfo: { name, version: "1.6.1" } }, undefined, withAgents)).toEqual({});
+    }
+  });
+
+  it("refuses a turn on a release older than 1.5.1 before its session/new, and sends a newer one none of that setup", async () => {
     ensureDirs();
-    for (const [version, meta] of [["1.4.3", { antigravity: { disabledTools: ["run_workflow"] } }], ["1.1.1", undefined]] as const) {
+    for (const version of ["1.4.3", "agy_acp_server_1.1.1", "1.5.7"]) {
       const fake = fakeRuntime();
       const dump = join(fake.directory, "dump.json");
       const instanceId = `antigravity-meta-${version}`;
@@ -285,7 +306,12 @@ describe("the session setup for releases that write a workflow skill file", () =
       const recorder = recordEvents(instance.adapter);
       const { turnId } = await instance.adapter.sendTurn({ threadId: `meta-${version}`, text: "hello", approvalMode: "full", cwd: fake.directory });
       await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
-      expect(JSON.parse(readFileSync(`${dump}.session.json`, "utf8"))._meta).toEqual(meta);
+      if (version === "1.5.7") {
+        expect(JSON.parse(readFileSync(`${dump}.session.json`, "utf8"))._meta).toBeUndefined();
+      } else {
+        expect(existsSync(`${dump}.session.json`), version).toBe(false);
+        expect(recorder.events.some((event) => event.type === "runtime.error" && /serves only editors on Google's allowlist/u.test(String(event.message))), version).toBe(true);
+      }
     }
   }, 90_000);
 });

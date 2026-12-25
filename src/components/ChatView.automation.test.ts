@@ -10,7 +10,7 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () => "user" }));
+vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () => "user", useSpeakerViewer: () => null }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
 const { ChatView } = await import("./ChatView");
@@ -85,7 +85,15 @@ describe("an automation's line in the chat", () => {
         { id: "approval", parentId: "pending-tool", role: "bot", kind: "text", text: "Please confirm.", at: at(6), automation: line("run-2", { needsYou: true }) },
       ]));
       const button = (name: string) => [...document.querySelectorAll("button")].find((item) => item.textContent?.trim() === name)!;
-      flushSync(() => button(t("chat.automation.activity")).click());
+      const trigger = button(t("chat.automation.activity"));
+      flushSync(() => trigger.click());
+      const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+      expect(panel.hidden).toBe(false);
+      panel.querySelector<HTMLButtonElement>('[role="switch"]')!.focus();
+      flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      expect(panel.hidden).toBe(true);
+      expect(document.activeElement).toBe(trigger);
+      flushSync(() => trigger.click());
       flushSync(() => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="' + t("chat.automation.showInChat") + '"]')!.click());
       expect(document.querySelector('[data-mid="routine"]')).toBeNull();
       expect(document.querySelector('[data-mid="approval"]')?.textContent).toContain("Please confirm.");
@@ -103,7 +111,10 @@ describe("an automation's line in the chat", () => {
 
       dispatch.mockClear();
       flushSync(() => button(t("chat.automation.openLogs")).click());
-      expect(dispatch).toHaveBeenCalledWith({ type: "showRoutines", section: "logs", botId: "pepper" });
+      expect(dispatch).toHaveBeenCalledWith({ type: "showRoutines", section: "history", botId: "pepper" });
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      flushSync(() => trigger.click());
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
       flushSync(() => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="' + t("chat.automation.showInChat") + '"]')!.click());
       expect(document.querySelector('[data-mid="routine"]')?.textContent).toContain("No new calls.");
     } finally {
@@ -191,6 +202,21 @@ describe("an automation's line in the chat", () => {
     expect(caption("run-1")?.textContent).toContain(t("chat.automation.needsYou"));
     await draw(named(false));
     expect(caption("run-1")?.textContent).not.toContain(t("chat.automation.needsYou"));
+  });
+
+  it("puts one header over a report and the widget its run showed, and a header over a widget shown alone", async () => {
+    const card = (id: string, parentId: string): Message => ({
+      id, parentId, role: "bot", kind: "widget", text: "Pick a time", at: at(4), automation: line("run-1", { copyOf: "shown-1" }),
+      widget: { v: 1, root: { type: "Card", id: "n1", children: [{ type: "Text", id: "n2", value: "Pick a time" }] } },
+    });
+    const headers = () => document.querySelectorAll('[data-automation-caption="run-1"]');
+    await draw(transcript([{ id: "r1", parentId: "m2", role: "bot", kind: "text", text: "Two tables are free.", at: at(3), automation: line("run-1") }, card("w1", "r1")]));
+    expect(headers()).toHaveLength(1);
+    expect(document.querySelector('[data-mid="r1"]')?.contains(headers()[0]!)).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector('[data-mid="w1"]')?.textContent).toContain("Pick a time"));
+    await draw(transcript([card("w1", "m2")]));
+    expect(headers()).toHaveLength(1);
+    expect(document.querySelector('[data-mid="w1"]')?.contains(headers()[0]!)).toBe(true);
   });
 
   it("labels a copy of a card the run waits on the same way", async () => {

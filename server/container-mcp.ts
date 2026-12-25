@@ -1,6 +1,8 @@
+import { vmDiscovery } from "./local-vm-discovery.ts";
 // A stdio bridge into Cua Driver's MCP server in the Local VM.
 import { cuaExecArgs } from "./container-computer.ts";
 import { runMcpBridge } from "./mcp-bridge.ts";
+import { bridgeJournal } from "./saved-steps/journal-tap.ts";
 
 const [runtime, container, socket] = process.argv.slice(2);
 if (!runtime || !["docker", "podman", "container"].includes(runtime)) {
@@ -15,6 +17,7 @@ if (!container || !/^[a-zA-Z0-9_.-]+$/.test(container) || !socket?.startsWith("/
 // The who-is-driving pair rides in env, not argv, which `ps` shows to everyone; the token guards a loopback endpoint.
 const controlUrl = process.env.OMB_CONTROL_URL ?? "";
 const controlToken = process.env.OMB_CONTROL_TOKEN ?? "";
+const journal = bridgeJournal(process.env.OMB_COMPUTER_JOURNAL, { url: controlUrl, token: controlToken }, "vm");
 
 // Cua Driver 0.37.0 can report an AT-SPI write as attempted when Firefox ESR leaves the field empty.
 function textInputResultLine(line: string): string {
@@ -37,6 +40,7 @@ function textInputResultLine(line: string): string {
 }
 
 runMcpBridge({
+  ...(process.env.OMB_VM_DISCOVERY ? { discovery: vmDiscovery(process.env.OMB_VM_DISCOVERY) } : {}),
   command: runtime,
   args: cuaExecArgs(["mcp", "--socket", socket], { container, interactive: true }),
   label: "Cua Driver",
@@ -44,4 +48,5 @@ runMcpBridge({
   consoleChild: true,
   // No liveness watchdog: the runtime CLI talks to a local daemon and fails fast on its own.
   ...(controlUrl && controlToken ? { gate: { url: controlUrl, token: controlToken } } : {}),
+  ...(journal ? { journal } : {}),
 });

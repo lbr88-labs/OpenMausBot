@@ -6,29 +6,56 @@
 # ends in .internal, for which Caddy issues a certificate of its own CA at once, so HTTPS through Caddy is checked too:
 # after every way the server restarts without Caddy, and after the documented backup and restore.
 # The files the installer places (update.sh, the sandbox's host preparation) come from this checkout. Where the image
-# runs the hardened profile the bots' sandbox must be on and hold: a bot cannot read config.json. With
+# has the bots' sandbox (OMB_SERVER_IMAGE=1) it must be on, required and holding: a bot cannot read config.json. With
 # OMB_INSTALL_IMAGE set (the workflow builds this checkout's image and serves it from a registry on the runner), that
-# image is installed instead of the published release.
+# image is installed instead of the published release, and at the end an install of the release before the sandbox
+# (OLD_IMAGE) is updated to it with update.sh, as an existing server is: it keeps working, says the sandbox is off and
+# how to turn it on, and the installer run again turns it on. Runs on Ubuntu 22.04 and 24.04.
 #   OUT=<evidence folder> bash deploy/e2e/run.sh
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 DOMAIN=installer-e2e.internal
+INSTALLER="$ROOT/deploy/install.sh"
+TLS_PORT=443
+# Some GitHub-hosted runners reserve 443 for outbound-proxy. Keep Caddy's internal port and TLS origin intact.
+if [[ ${GITHUB_ACTIONS:-} == true ]] && sudo ss -Hltnp 'sport = :443' | grep -F '"outbound-proxy"' >/dev/null; then
+  TLS_PORT=8443
+  INSTALLER=$(mktemp "$OUT/installer.XXXXXXXX")
+  sed -e "s/for port in 80 443;/for port in 80 $TLS_PORT;/" \
+      -e "s/ports 80 and 443:/ports 80 and $TLS_PORT:/g" \
+      -e "s/443:443/$TLS_PORT:443/" \
+      -e "s/--resolve \"\\\$DOMAIN:443:127.0.0.1\"/--connect-to \"\$DOMAIN:443:127.0.0.1:$TLS_PORT\"/" \
+      "$ROOT/deploy/install.sh" >"$INSTALLER"
+  grep -F "for port in 80 $TLS_PORT;" "$INSTALLER" >/dev/null
+  grep -F "\"$TLS_PORT:443\"" "$INSTALLER" >/dev/null
+  grep -F "127.0.0.1:$TLS_PORT" "$INSTALLER" >/dev/null
+  echo "Runner proxy owns port 443, using local port $TLS_PORT for HTTPS"
+fi
 DIR=/opt/openmausbot
 SETTINGS=(OMB_INSTALL_SKIP_DNS=1 OMB_INSTALL_HTTPS_WAIT_S=20 "OMB_INSTALL_SOURCE=file://$ROOT")
 # The workflow's token, when it gives one, reaches the installer's lookup of the newest release (deploy/install.sh
-# newest_release): api.github.com answers few reads without one from a runner's shared address. sudo keeps it out of the
-# command line.
+# newest_release), made only when this run names no version: api.github.com answers few reads without one from a runner's
+# shared address. sudo keeps it out of the command line.
 AS_ROOT=(sudo)
 if [ -n "${OMB_INSTALL_GITHUB_TOKEN:-}" ]; then AS_ROOT=(sudo --preserve-env=OMB_INSTALL_GITHUB_TOKEN); fi
 # Without a version asked for: what a person's later run is, which must keep the version update.sh pinned.
 # Under umask 000, as a root shell may have it: what the installer makes must not take its modes from there.
 UMASK_000=(sh -c "umask 000; exec sh \"\$0\" \"\$@\"")
-PLAIN_INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$ROOT/deploy/install.sh")
+PLAIN_INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$INSTALLER")
 if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then SETTINGS+=("OMB_INSTALL_IMAGE=$OMB_INSTALL_IMAGE"); fi
-INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$ROOT/deploy/install.sh")
+INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$INSTALLER")
 box_check() { (cd "$DIR" && sudo docker compose exec -T omb node dist-server/bot-box/box-check.js --public=none "$@"); }
+OLD_IMAGE=${OLD_IMAGE:-ghcr.io/milind-soni/openmausbot:v0.1.182}
+OS_VERSION=$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release)
+# The botSandbox field of /api/config, as an admin's session reads it (Settings shows it).
+sandbox_status() {
+  local code token
+  code=$( (cd "$DIR" && sudo docker compose exec -T omb openmausbot pair --label e2e-sandbox) | grep -o 'code=[A-Z2-9-]*' | head -n 1 | cut -d= -f2)
+  token=$( (cd "$DIR" && sudo docker compose exec -T omb curl -sf -X POST -H 'content-type: application/json' -d "{\"code\":\"$code\"}" http://127.0.0.1:8799/api/auth/pair) | jq -r .token)
+  (cd "$DIR" && sudo docker compose exec -T omb curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8799/api/config) | jq -c '.botSandbox'
+}
 
 as_root() { sudo "$@"; }
 step() { printf '\n== %s\n' "$*"; }
@@ -47,8 +74,8 @@ fail() {
 through_caddy() { # what happened
   local _
   for _ in $(seq 1 60); do
-    if curl -sk --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" 2>/dev/null | grep -qx '{"app":"openmausbot"}' &&
-      [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/bots")" = 403 ]; then
+    if curl -sk --max-time 5 --connect-to "$DOMAIN:443:127.0.0.1:$TLS_PORT" "https://$DOMAIN/api/health" 2>/dev/null | grep -qx '{"app":"openmausbot"}' &&
+      [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --connect-to "$DOMAIN:443:127.0.0.1:$TLS_PORT" "https://$DOMAIN/api/bots")" = 403 ]; then
       echo "HTTPS through Caddy answers after: $1"
       return 0
     fi
@@ -104,18 +131,28 @@ prepare_like_a_server() {
   done
 }
 prepare_like_a_server
+echo "host: Ubuntu $OS_VERSION, kernel $(uname -r)"
+for f in /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/user/max_user_namespaces /proc/sys/kernel/unprivileged_userns_clone; do echo "$f: $(cat "$f" 2>/dev/null || echo absent)"; done
+# As a stock Ubuntu 24.04 server has it; a CI runner may relax it. 22.04 has no such setting.
+if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1; fi
 
 step "the checks alone, with a name that points nowhere: one thing to fix, nothing changed"
 status=0
 containers_before=$(sudo docker ps -aq | sort)
-"${AS_ROOT[@]}" sh "$ROOT/deploy/install.sh" --check --domain "$DOMAIN" >"$OUT/check.txt" 2>&1 || status=$?
+# With the version named (OMB_INSTALL_IMAGE), as every later run here names it, the checks ask api.github.com nothing:
+# a shared runner's reads there run out, token or not, and failed this step with a second FIX line. The lookup itself is
+# covered by scripts/server-installer.test.ts; without OMB_INSTALL_IMAGE this step still makes it, as a person's run does.
+CHECK=("${AS_ROOT[@]}")
+if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then CHECK+=(env "OMB_INSTALL_IMAGE=$OMB_INSTALL_IMAGE"); fi
+"${CHECK[@]}" sh "$INSTALLER" --check --domain "$DOMAIN" >"$OUT/check.txt" 2>&1 || status=$?
 cat "$OUT/check.txt"
 [ "$status" = 1 ] || fail "--check exited $status, not 1"
 [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 1 ] || fail "--check found more than the DNS record to fix"
 contains "$OUT/check.txt" "  FIX   $DOMAIN does not resolve yet." "--check did not name the DNS record"
-for line in "operating system: Ubuntu 24.04" "processor: x86-64" "processor cores:" "memory:" "Docker:" "free disk:" "ports 80 and 443: free" "outbound:" "user namespaces: on" "bots' sandbox: AppArmor is on" "clock: right" "version:"; do
+for line in "operating system: Ubuntu $OS_VERSION" "processor: x86-64" "processor cores:" "memory:" "Docker:" "free disk:" "ports 80 and $TLS_PORT: free" "outbound:" "user namespaces: on" "bots' sandbox: AppArmor is on" "clock: right" "version:"; do
   contains "$OUT/check.txt" "  ok    $line" "--check did not pass: $line"
 done
+if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then contains "$OUT/check.txt" "  ok    version: $OMB_INSTALL_IMAGE, as asked" "--check did not take the version asked for"; fi
 [ ! -e "$DIR" ] || fail "--check made $DIR"
 [ "$(sudo docker ps -aq | sort)" = "$containers_before" ] || fail "--check started a container"
 
@@ -137,7 +174,7 @@ esac
 
 step "the bots' sandbox: on and holding where the image has it, left out with a sentence where it does not"
 if sudo grep -qx "COMPOSE_FILE=compose.yaml:compose.box.yaml" "$DIR/.env"; then
-  contains "$OUT/install.txt" "The bots' sandbox is on: a bot cannot read the server's settings, keys or other bots' files." "the install did not say the sandbox is on"
+  contains "$OUT/install.txt" "The bots' sandbox is on: a bot cannot read the server's settings, keys or database, or other bots' work folders." "the install did not say the sandbox is on"
   sudo cmp "$ROOT/deploy/box/compose.box.yaml" "$DIR/compose.box.yaml" || fail "the sandbox's Compose settings are not the repository's"
   sudo cmp "$ROOT/connector/profiles/seccomp-omb-home.json" /etc/mausbot/seccomp-omb-home.json || fail "the seccomp profile on the host is not the repository's"
   sudo grep -q '^omb-home-narrow ' /sys/kernel/security/apparmor/profiles || fail "the AppArmor profile is not loaded"
@@ -145,6 +182,10 @@ if sudo grep -qx "COMPOSE_FILE=compose.yaml:compose.box.yaml" "$DIR/.env"; then
   [ "$(sudo docker inspect -f '{{.AppArmorProfile}}' "$container")" = omb-home-narrow ] || fail "the server does not run under the sandbox's AppArmor profile"
   [ "$(sudo docker inspect -f '{{.HostConfig.Privileged}} {{json .HostConfig.CapAdd}}' "$container")" = "false null" ] || fail "the server was given privileges"
   (cd "$DIR" && sudo docker compose logs omb 2>&1) | grep -F "bot box: on (bubblewrap" || fail "the server did not start its bot box"
+  sudo docker inspect -f '{{json .Config.Env}}' "$container" | grep -qF '"OMB_BOT_BOX=required"' || fail "the server was not told the sandbox is required"
+  status=$(sandbox_status)
+  echo "Settings shows: $status"
+  jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "Settings does not show the sandbox on and required: $status"
   # The installer has already judged every result (it stops on all but a few named ones); here, the ones this is about.
   checks=$(box_check || true)
   printf '%s\n' "$checks" >"$OUT/box-check.json"
@@ -153,6 +194,16 @@ if sudo grep -qx "COMPOSE_FILE=compose.yaml:compose.box.yaml" "$DIR/.env"; then
   bound=$(box_check --mutate=bind-data || true)
   jq -e '.failed | index("config-hidden") != null' <<<"$bound" >/dev/null || fail "the self-check did not notice an uncovered data folder: $bound"
   echo "sandbox: $(jq -r '"\(.passed)/\(.total) checks passed"' <<<"$checks"); uncovered, it fails $(jq -c '.failed' <<<"$bound")"
+  # One command confined as a bot's turn is, in this server's own layout: it runs, and cannot read a file in the
+  # server's data folder that the server itself reads.
+  confined() { (cd "$DIR" && sudo docker compose exec -T omb node dist-server/bot-box/box-check.js --exec -- "$@"); }
+  (cd "$DIR" && sudo docker compose exec -T omb sh -c 'echo outside-canary > /data/.openmausbot/e2e-outside.txt')
+  [ "$(confined /bin/echo confined-ran)" = confined-ran ] || fail "a confined command did not run"
+  [ "$( (cd "$DIR" && sudo docker compose exec -T omb cat /data/.openmausbot/e2e-outside.txt) )" = outside-canary ] || fail "the server cannot read its own canary"
+  if confined cat /data/.openmausbot/e2e-outside.txt; then fail "a confined command read the server's data folder"; fi
+  if confined sh -c 'test -e /data/.openmausbot/messages.db || test -e /data/.openmausbot/config.json'; then fail "a confined command sees the server's database or settings"; fi
+  (cd "$DIR" && sudo docker compose exec -T omb rm -f /data/.openmausbot/e2e-outside.txt)
+  echo "a confined command runs, and cannot read the server's data folder"
 else
   contains "$OUT/install.txt" "has no bots' sandbox yet." "the install neither turned the sandbox on nor said why not"
   echo "this image has no sandbox; the install said so"
@@ -237,7 +288,7 @@ contains "$OUT/pinned.txt" "version: the one update.sh pinned here" "the install
 sudo grep -qx "OMB_IMAGE=$pin" "$DIR/.env" || fail "the installer overwrote the pinned version"
 
 step "an install from before, with Caddy in the server's network, moves to the new layout when the installer runs"
-sudo tee "$DIR/compose.yaml" >/dev/null <<'OLD'
+sed "s/443:443/$TLS_PORT:443/" <<'OLD' | sudo tee "$DIR/compose.yaml" >/dev/null
 name: openmausbot
 services:
   omb:
@@ -278,7 +329,7 @@ OLD
 sudo sed -i 's#unix//run/openmausbot/hooks.sock#127.0.0.1:8800#; s#unix//run/openmausbot/http.sock#127.0.0.1:8799#' "$DIR/Caddyfile"
 (cd "$DIR" && sudo docker compose up -d --remove-orphans >/dev/null 2>&1) && healthy_again
 (cd "$DIR" && sudo docker compose restart >/dev/null 2>&1) && healthy_again
-if curl -sk --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" >/dev/null 2>&1; then
+if curl -sk --max-time 5 --connect-to "$DOMAIN:443:127.0.0.1:$TLS_PORT" "https://$DOMAIN/api/health" >/dev/null 2>&1; then
   echo "(the layout from before happened to come back after this restart)"
 else
   echo "the layout from before: HTTPS refused after docker compose restart, as found on a real server"
@@ -288,7 +339,7 @@ sudo grep -q network_mode "$DIR/compose.yaml" && fail "the run left Caddy in the
 (cd "$DIR" && sudo docker compose restart >/dev/null 2>&1) && healthy_again && through_caddy "docker compose restart, once moved"
 
 step "uninstall: the server stops, the data stays"
-sudo sh "$ROOT/deploy/install.sh" --uninstall | tee "$OUT/uninstall.txt"
+sudo sh "$INSTALLER" --uninstall | tee "$OUT/uninstall.txt"
 contains "$OUT/uninstall.txt" "Your data is kept in $DIR/data" "uninstall did not say where the data is"
 [ -z "$(sudo docker ps -aq --filter label=com.docker.compose.project=openmausbot)" ] || fail "uninstall left a container"
 [ "$(sudo cat "$DIR/data/e2e-marker")" = kept ] || fail "uninstall touched the data"
@@ -298,5 +349,68 @@ step "install again on the kept data"
 cat "$OUT/reinstall.txt"
 contains "$OUT/reinstall.txt" "MausBot is running, but https://$DOMAIN did not answer" "the reinstall did not come back up"
 [ "$(sudo cat "$DIR/data/e2e-marker")" = kept ] || fail "the reinstall touched the data"
+
+step "uninstall takes the host's preparation back"
+sudo sh "$INSTALLER" --uninstall | tee "$OUT/uninstall-again.txt"
+if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then
+  [ ! -e /etc/mausbot/seccomp-omb-home.json ] || fail "uninstall left the sandbox's seccomp profile"
+  [ ! -e /etc/apparmor.d/omb-home-narrow ] || fail "uninstall left the sandbox's AppArmor profile"
+  if sudo grep -q '^omb-home-narrow ' /sys/kernel/security/apparmor/profiles; then fail "uninstall left the AppArmor profile loaded"; fi
+  contains "$OUT/uninstall-again.txt" "The sandbox's profiles are removed from this server." "uninstall did not say it removed the profiles"
+fi
+
+if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then
+  step "an install from before the sandbox ($OLD_IMAGE), updated with update.sh to this version: it keeps working and says how to turn the sandbox on"
+  sudo rm -rf "$DIR"
+  BEFORE=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "OMB_INSTALL_IMAGE=$OLD_IMAGE" "${UMASK_000[@]}" "$INSTALLER")
+  install_until_https "$OUT/before.txt" "${BEFORE[@]}"
+  contains "$OUT/before.txt" "has no bots' sandbox yet." "the release before the sandbox was installed with it"
+  if sudo grep -q '^COMPOSE_FILE=' "$DIR/.env"; then fail "an install without the sandbox names Compose files"; fi
+  echo kept-through-update | sudo tee "$DIR/data/e2e-update-marker" >/dev/null
+  status=0
+  # shellcheck disable=SC2024 # the evidence file is the runner's, not root's
+  sudo "$DIR/update.sh" --image "$OMB_INSTALL_IMAGE" --allow-older >"$OUT/update.txt" 2>&1 || status=$?
+  cat "$OUT/update.txt"
+  [ "$status" = 0 ] || fail "update.sh exited $status"
+  healthy_again
+  [ "$(sudo cat "$DIR/data/e2e-update-marker")" = kept-through-update ] || fail "the update lost the data"
+  container=$(cd "$DIR" && sudo docker compose ps -q omb)
+  sudo docker inspect -f '{{json .Config.Env}}' "$container" | grep -qF '"OMB_SERVER_IMAGE=1"' || fail "the update did not start this version"
+  (cd "$DIR" && sudo docker compose logs omb 2>&1) | grep -F "bot box: off (userns-refused): bots run beside the server" || fail "the updated server did not say its bots run without the sandbox"
+  engines=$( (cd "$DIR" && sudo docker compose exec -T omb curl -sf http://127.0.0.1:8799/api/health/engines) )
+  jq -e '.sandbox == null' <<<"$engines" >/dev/null || fail "the updated server refuses bots: $engines"
+  status=$(sandbox_status)
+  echo "Settings shows: $status"
+  jq -e '.state == "off" and .reason == "userns-refused" and .required == false' <<<"$status" >/dev/null || fail "Settings does not show the sandbox off, with the reason: $status"
+  through_caddy "the update"
+
+  step "the command Settings names, the installer run again, turns the sandbox on and makes it required"
+  install_until_https "$OUT/switch-on.txt"
+  contains "$OUT/switch-on.txt" "The bots' sandbox is on: a bot cannot read the server's settings, keys or database, or other bots' work folders." "the installer did not turn the sandbox on"
+  sudo grep -qx "COMPOSE_FILE=compose.yaml:compose.box.yaml" "$DIR/.env" || fail "the installer did not add the sandbox's settings"
+  status=$(sandbox_status)
+  echo "Settings shows: $status"
+  jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "Settings does not show the sandbox on: $status"
+  [ "$(sudo cat "$DIR/data/e2e-update-marker")" = kept-through-update ] || fail "turning the sandbox on touched the data"
+
+  step "a new container for a sandboxed install, as update.sh's swap makes one, comes back required and on"
+  (cd "$DIR" && sudo docker compose up -d --force-recreate omb >/dev/null 2>&1) || fail "the container could not be made again"
+  healthy_again
+  status=$(sandbox_status)
+  jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "the sandbox did not survive an update: $status"
+
+  step "update.sh never moves this sandboxed install to the release before the sandbox, --allow-older or not"
+  status=0
+  # shellcheck disable=SC2024 # the evidence file is the runner's, not root's
+  # --replace-local-build: this checkout's image is served from the runner's own registry, which update.sh takes for a
+  # build of this machine's; the sandbox's refusal comes after that question, and must hold whatever it is answered.
+  sudo "$DIR/update.sh" --image "$OLD_IMAGE" --allow-older --replace-local-build >"$OUT/downgrade.txt" 2>&1 || status=$?
+  cat "$OUT/downgrade.txt"
+  [ "$status" = 4 ] || fail "update.sh exited $status moving a sandboxed install to an image without the sandbox"
+  contains "$OUT/downgrade.txt" "This install runs its bots in the sandbox, and" "update.sh did not say why it refused"
+  status=$(sandbox_status)
+  jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "the refused update changed the server: $status"
+  sudo sh "$INSTALLER" --uninstall >/dev/null
+fi
 
 printf '\nAll steps passed. Evidence: %s\n' "$OUT"

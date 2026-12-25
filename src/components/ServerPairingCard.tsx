@@ -26,6 +26,8 @@ export interface PairingOffer {
   code: string;
   expiresAt: number;
   url: string | null;
+  /** The phone-app link; a MausBot Relay one (with `e2e`) when the server has no address of its own. Absent on older servers. */
+  inviteUrl?: string | null;
   hint: string | null;
   /** False when this server has no phone key, so a paired phone cannot enter secrets here. Absent on older servers. */
   phoneSecrets?: boolean;
@@ -84,6 +86,16 @@ export function phoneRefusedHost(url: string | null): string | null {
   }
 }
 
+/** The MausBot Relay link a phone scans when the server has no address of its own to put in a link; null otherwise. */
+export function relayInvite(offer: Pick<PairingOffer, "url" | "inviteUrl">): string | null {
+  if (offer.url || !offer.inviteUrl) return null;
+  try {
+    return new URL(offer.inviteUrl).searchParams.has("e2e") ? offer.inviteUrl : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The link another computer pastes into Connect to another computer, and the address it names: the server's own link, else one made from the shared address. */
 export function computerLink(offer: Pick<PairingOffer, "url" | "code">, address: string | null): { link: string; address: string } | null {
   const link = offer.url ?? (address ? `${address}/pair#code=${offer.code}` : null);
@@ -100,7 +112,7 @@ export function shownDevices(devices: PairedDevice[], cloudHome: boolean): Paire
 }
 
 
-export function ServerPairingCard({ initialSession = null, initialPairingCodes = true, cloudHome = false, focusRequest = 0, team, teamPhoneBlocked = null, simple = false, reveal = true, placeName = "", forComputer = false, address = null }: { placeName?: string; /** True under "Your other computers": the code is for another computer, not a phone. */ forComputer?: boolean; /** Where another computer reaches this one, shown beside its code. */ address?: string | null; initialSession?: SessionState | null; initialPairingCodes?: boolean; cloudHome?: boolean; focusRequest?: number; team?: string; teamPhoneBlocked?: string | null; simple?: boolean; /** False where another pairing flow owns the page's focus. */ reveal?: boolean }) {
+export function ServerPairingCard({ pairingOnly = false, initialSession = null, initialPairingCodes = true, cloudHome = false, focusRequest = 0, team, teamPhoneBlocked = null, simple = false, reveal = true, placeName = "", forComputer = false, address = null }: { pairingOnly?: boolean; placeName?: string; /** True under "Your other computers": the code is for another computer, not a phone. */ forComputer?: boolean; /** Where another computer reaches this one, shown beside its code. */ address?: string | null; initialSession?: SessionState | null; initialPairingCodes?: boolean; cloudHome?: boolean; focusRequest?: number; team?: string; teamPhoneBlocked?: string | null; simple?: boolean; /** False where another pairing flow owns the page's focus. */ reveal?: boolean }) {
   const [session, setSession] = useState<SessionState | null>(initialSession);
   const [pairingCodes, setPairingCodes] = useState(initialPairingCodes);
   const [computerName, setComputerName] = useState<string | null>(null);
@@ -128,7 +140,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   useEffect(() => {
     void readSharedSessionState().then((state) => {
       setSession(state);
-      if (canPairDevices(state)) void loadDevices();
+      if (!pairingOnly && canPairDevices(state)) void loadDevices();
       if (state.kind === "loopback" || state.kind === "session") {
         void api("/api/config").then((config) => {
           setPairingCodes(readMembership(config).pairingCodes);
@@ -136,7 +148,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
         }).catch(() => {});
       }
     });
-  }, []);
+  }, [pairingOnly]);
 
   useEffect(() => {
     if (!focusRequest) revealed.current = 0;
@@ -148,8 +160,16 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
 
   useEffect(() => {
     if (!offer) return;
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      setNow(Date.now());
+    };
+    const timer = setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [offer]);
 
   const pairLabel = t(forComputer ? "devices.computers.pairButton" : "phone.pair.button");
@@ -304,7 +324,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   return (
     <div ref={root} tabIndex={-1} data-phone-pairing="server" className="flex scroll-mt-4 flex-col gap-6 focus:outline-none">
       {offerPanel}
-      {listed.length === 0 ? (
+      {pairingOnly || listed.length === 0 ? (
         <SettingsGroup block="pair">
           <SettingsRows>{pairRow}</SettingsRows>
           {nameRow}

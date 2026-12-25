@@ -31,6 +31,12 @@ const TLS = { minVersion: "TLSv1.2" as const };
 export const MAX_MESSAGE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 40_000;
 export const LIST_MAX = 50;
+export const MOVE_MAX = 50;
+
+/** RFC 6154 SPECIAL-USE roles a move may name instead of a folder path. */
+export const MOVE_ROLES = ["trash", "junk", "archive"] as const;
+export type MoveRole = (typeof MOVE_ROLES)[number];
+const SPECIAL_USE: Record<MoveRole, string> = { trash: "\\trash", junk: "\\junk", archive: "\\archive" };
 
 type Address = { name?: string; address?: string };
 const named = (address: Address | undefined) => (address ? (address.name ? `${address.name} <${address.address ?? ""}>` : address.address ?? "") : "");
@@ -343,8 +349,11 @@ export async function readMessage(account: EmailAccount, guard: EmailGuard, inpu
       const head = await client.fetchOne(String(input.uid), QUERY, { uid: true });
       if (!head) throw new EmailError("not-found", `No message with uid ${input.uid} in ${input.mailbox}.`);
       if ((head.size ?? 0) > MAX_MESSAGE_BYTES) throw new EmailError("too-big", `This message is ${Math.round((head.size ?? 0) / 1024 ** 2)} MB, too big to read here.`);
-      const full = await client.fetchOne(String(input.uid), { uid: true, source: true }, { uid: true });
+      // Security: ask for one byte past the ceiling, so a server that under-reports RFC822.SIZE cannot make the
+      // harness buffer the whole message; the extra byte tells a readable message from an oversized one.
+      const full = await client.fetchOne(String(input.uid), { uid: true, source: { start: 0, maxLength: MAX_MESSAGE_BYTES + 1 } }, { uid: true });
       if (!full || !full.source) throw new EmailError("not-found", `No message with uid ${input.uid} in ${input.mailbox}.`);
+      if (full.source.length > MAX_MESSAGE_BYTES) throw new EmailError("too-big", `This message is bigger than ${Math.round(MAX_MESSAGE_BYTES / 1024 ** 2)} MB, too big to read here.`);
       const { simpleParser } = await import("mailparser");
       const parsed = await simpleParser(full.source, { skipImageLinks: true, skipTextLinks: true });
       const text = (parsed.text ?? (typeof parsed.html === "string" ? parsed.html.replace(/<[^>]*>/gu, " ") : "")).trim();
@@ -370,6 +379,45 @@ export async function readMessage(account: EmailAccount, guard: EmailGuard, inpu
           ...(input.saveTo ? { savedTo: saveAttachment(input.saveTo, safeAttachmentName(attachment.filename, index), attachment.content) } : {}),
         })),
       };
+    } finally { lock.release(); }
+  });
+}
+
+/** RFC 9051 folds MOVE and UIDPLUS into IMAP4rev2, where a rev2 session has them without their own capability. */
+function foldedCapability(client: import("imapflow").ImapFlow, name: "MOVE" | "UIDPLUS"): boolean {
+  if (client.capabilities.has(name)) return true;
+  return client.enabled.has("IMAP4REV2") || (client.capabilities.has("IMAP4rev2") && !client.capabilities.has("IMAP4rev1"));
+}
+
+export interface MoveInput { mailbox: string; uids: number[]; to?: string; role?: MoveRole }
+
+/** Moves messages by uid to a folder path or to the folder with a SPECIAL-USE role. UID MOVE where the server has it,
+ * else UIDPLUS's COPY + UID EXPUNGE. A server with neither is refused: ImapFlow 2.10's fallback would end with a plain
+ * EXPUNGE that removes every message flagged \Deleted in the mailbox, not only the ones moved. */
+export async function moveMessages(account: EmailAccount, guard: EmailGuard, input: MoveInput): Promise<{ to: string; moved: number[]; not_found: number[] }> {
+  if ((input.to === undefined) === (input.role === undefined)) throw new EmailError("refused", "Give exactly one of to (a folder path from EMAIL_LIST_MAILBOXES) or role (trash, junk or archive).");
+  return imapSession(account, guard, async (client) => {
+    const folders = await client.list();
+    const to = input.to ?? (() => {
+      const folder = folders.find((box) => box.specialUse?.toLowerCase() === SPECIAL_USE[input.role!]);
+      if (!folder) throw new EmailError("not-found", `No folder in ${account.address} is marked as ${input.role} (RFC 6154 SPECIAL-USE). Use to with a folder path from EMAIL_LIST_MAILBOXES.`);
+      return folder.path;
+    })();
+    if (input.to !== undefined && !folders.some((box) => box.path === input.to)) throw new EmailError("not-found", `No mailbox "${input.to}" in ${account.address}. EMAIL_LIST_MAILBOXES names the ones there are.`);
+    if (!foldedCapability(client, "MOVE") && !foldedCapability(client, "UIDPLUS")) {
+      throw new EmailError("refused", "The mail server cannot move messages safely: it offers neither MOVE (RFC 6851) nor UIDPLUS (RFC 4315), so moving could remove other messages flagged deleted in that folder. Move them in a mail client instead.");
+    }
+    const lock = await client.getMailboxLock(input.mailbox);
+    try {
+      const present = new Set<number>();
+      for await (const message of client.fetch(input.uids, { uid: true }, { uid: true })) present.add(message.uid);
+      const found = input.uids.filter((uid) => present.has(uid));
+      const result = found.length ? await client.messageMove(found, to, { uid: true }) : false;
+      if (found.length && !result) throw new EmailError("server", "The mail server did not move the messages.");
+      const mapped = result && result.uidMap ? new Set(result.uidMap.keys()) : undefined;
+      const moved = mapped ? found.filter((uid) => mapped.has(uid)) : found;
+      const done = new Set(moved);
+      return { to, moved, not_found: input.uids.filter((uid) => !done.has(uid)) };
     } finally { lock.release(); }
   });
 }
