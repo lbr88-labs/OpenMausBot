@@ -324,6 +324,11 @@ describe("computerPrompt", () => {
     expect(SIGN_IN_PROMPT).toContain("when the person asks you to sign in to a site that uses a Google or Microsoft account (such as a company single sign-on), sign in as for any other site, through that provider's own sign-in button and login page rather than a saved login for the site's own form");
   });
 
+  it("limits the pairing exception to an explicit request in the owner's private chat", () => {
+    expect(SIGN_IN_PROMPT).toContain("One narrow exception: a one-time device-pairing code the owner has explicitly asked you to issue for their own device may be shown to that owner once, in their own private chat, and nowhere else.");
+    expect(SIGN_IN_PROMPT).toContain("with one narrow exception: a one-time device-pairing code the owner explicitly asked you to issue for their own device, shown once in the owner's private chat");
+  });
+
   it("prefers a saved login through fill_login, which submits the form, before asking the person", () => {
     expect(SIGN_IN_PROMPT).toContain("When you have a saved login for the site, open its login page in your browser and call fill_login: OpenMausBot types the password and any one-time code itself and submits the form");
     expect(SIGN_IN_PROMPT.indexOf("fill_login")).toBeLessThan(SIGN_IN_PROMPT.indexOf("call request_sign_in"));
