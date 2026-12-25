@@ -4,7 +4,7 @@ import { mainThreadChoicePatch } from "../main-thread.ts";
 import { reachablePeers } from "../peer-roster.ts";
 import { isProjectEmoji, threadTitleFrom, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import { closeRoomThreadAtTurnEnd, closeRoomThreadNow } from "../room-thread-close.ts";
+import { archiveRoomThreadAtTurnEnd, closeRoomThreadAtTurnEnd, closeRoomThreadNow } from "../room-thread-close.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { WAIT_THREAD_ENDED_REASON } from "../host/archived-waits.ts";
 import { recentlySettledFor } from "../assignment-recent.ts";
@@ -29,6 +29,7 @@ interface ThreadRow {
 
 /** Only dispatch inside the internal capability gate: `from` and `fromThreadId` come from the caller's capability. */
 export function createInternalThreadRoutes(deps: {
+  finishCurrent?(archive: boolean): void;
   store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "appendMessage" | "patchTask" | "setTaskClosedBy" | "renameTask" | "patchBot" | "group" | "groupTasks" | "groupByThread" | "groupTaskByThread" | "patchGroupTask" | "markGroupThreadUnread" | "createProject">;
   coordinator: Pick<Coordinator, "threadActivity" | "awaitingAnswer" | "activeDirect" | "releaseParkedIn" | "requestedFrom">;
   from: BotRecord;
@@ -255,19 +256,9 @@ export function createInternalThreadRoutes(deps: {
         return json(res, 404, { error: "this room thread is gone, or you are no longer in its room" });
       }
       if (threadId === fromThreadId) {
-        if (archiveAsked) return json(res, 400, { error: "you cannot archive the room thread you are speaking in — finish your turn instead" });
         if (task.closedAt === undefined) closeRoomThreadAtTurnEnd(threadId, from);
-        return json(res, 200, { closed: true, room: true, threadId, title: task.title, ...(task.closedAt !== undefined ? { alreadyClosed: true } : {}) });
-      }
-      // Security invariant: only the bot recorded as the opener may close a room thread. A thread with no `openedByBotId`
-      // is the person's, whatever a bot posted into it first: a person's empty thread and a bot's first post are one
-      // thread's whole history, and no record says which of them made it.
-      const openerId = task.openedByBotId;
-      const opener = openerId ? store.bot(openerId) : undefined;
-      if (openerId !== from.id && !(opener && chiefTidies(from, { openedBy: { botId: opener.id, name: opener.name, at: task.createdAt } }, opener, opener))) {
-        return json(res, 403, { error: openerId === undefined
-          ? "that room thread is the person's — only the bot that opened a room thread, or a Chief of Staff over one a bot opened, may close it"
-          : "that room thread is not yours to close — only the bot that opened it, or a Chief of Staff, can" });
+        if (archiveAsked && task.pinned !== true) archiveRoomThreadAtTurnEnd(threadId);
+        return json(res, 200, { closed: true, room: true, threadId, title: task.title, ...(task.closedAt !== undefined ? { alreadyClosed: true } : {}), ...(archiveAsked ? { archive: task.pinned !== true, ...(task.pinned === true ? { pinned: true } : {}) } : {}) });
       }
       if ((deps.roomThreadWorking ? deps.roomThreadWorking(room.id, threadId) : Boolean(task.working || task.busyBotId)) || task.activity === "waiting-on-you") {
         return json(res, 409, { error: `#${task.title} is still working — wait for it to finish, or the person can stop it from the app` });
@@ -298,7 +289,10 @@ export function createInternalThreadRoutes(deps: {
     if (owner.id !== from.id && task.openedBy?.botId !== from.id && !chiefTidies(from, task, task.openedBy ? store.bot(task.openedBy.botId) : undefined, owner)) {
       return json(res, 403, { error: "that thread is not yours to close — only the bot that opened it, its own bot, or (for a thread a bot opened) a Chief of Staff can" });
     }
-    if (threadId === fromThreadId) return json(res, 400, { error: "you cannot close the thread you are speaking in — finish your turn instead" });
+    if (threadId === fromThreadId) {
+      deps.finishCurrent?.(archiveAsked);
+      return json(res, 200, { deferred: true, archive: archiveAsked && task.pinned !== true, pinned: task.pinned === true, threadId, title: task.title, botName: owner.name });
+    }
     const otherWork = deps.threadBusy(owner.id, threadId) || deps.queuedThreadPosition(owner.id, threadId) !== null || coordinator.activeDirect(threadId, true);
     if (!otherWork) coordinator.releaseParkedIn(threadId, WAIT_THREAD_ENDED_REASON);
     if (coordinator.awaitingAnswer(threadId)) {

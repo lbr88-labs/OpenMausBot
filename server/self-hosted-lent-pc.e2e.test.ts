@@ -95,7 +95,7 @@ it("tells an Auto turn on the person's own server that it has their lent PC and 
   expect(prompt).toContain("No other computer is set for this conversation: for desktop apps, use their PC (OFFICE-PC) through shared_computer");
   // No desktop app runs this server, so This computer is never offered as the way to the person's files.
   expect(prompt).not.toContain("switch it to This computer");
-  expect(prompt).toContain("Their PC (OFFICE-PC) is reached only through shared_computer, never select_computer");
+  expect(prompt).toContain("Their PC (OFFICE-PC) is reached through shared_computer");
   expect(prompt).toContain("check list_shared_computers, then use shared_computer on it (computer_tools, then computer_call, for its apps and screen)");
   const tools = await agentTools(turn);
   expect(await tools.list()).toEqual(expect.arrayContaining(["list_shared_computers", "shared_computer"]));

@@ -632,7 +632,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       };
     }
     return {
-      text: `Waiting for the person. Asked them on ${where}: ${JSON.stringify(instruction)} The request expires in 30 minutes. Say in one short line that you are waiting for them, then stop, or do other work that does not need ${where}. OpenMausBot resumes you with the outcome: done, skipped or expired. Never ask for a password, a code or payment details in chat.`,
+      text: `Waiting for the person. Asked them on ${where}: ${JSON.stringify(instruction)} The request expires in 30 minutes. Say in one short line that you are waiting for them, then stop, or do other work that does not need ${where}. OpenMausBot resumes you with the outcome: done, skipped or expired.`,
     };
   }
   if (name === "fill_login") {

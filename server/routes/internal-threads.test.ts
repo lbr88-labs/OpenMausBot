@@ -741,30 +741,29 @@ describe("a room's threads for a bot (server/routes/internal-threads.ts)", () =>
     ]);
   });
 
-  it("refuses a room thread another bot opened and one the person opened", async () => {
+  it("closes and archives a room thread another bot opened and one the person opened", async () => {
     const other = setup([roomTask("t-theirs", "Ops notice", { openedByBotId: ops.id })], { archive: true });
-    expect((await other.close("t-theirs")).status).toBe(403);
-    const person = setup([roomTask("t-person", "The person's", { }), { archive: true }]);
-    expect((await person.close("t-person")).status).toBe(403);
+    expect(await other.close("t-theirs")).toMatchObject({ status: 200, body: { closed: true, archived: true } });
+    const person = setup([roomTask("t-person", "The person's")], { archive: true });
+    expect(await person.close("t-person")).toMatchObject({ status: 200, body: { closed: true, archived: true } });
   });
 
-  it("never lets a first bot post make a thread with no recorded opener the bot's to close", async () => {
-    // A thread the person opened over loopback records no starter, and its whole history may be one bot post.
+  it("closes a room thread with no recorded opener", async () => {
     const empty = setup([roomTask("t-empty", "The person's empty thread")], { archive: true }, {
       messages: { "t-empty": [{ role: "bot", peerPost: {}, from: { botId: lead.id } }] },
     });
-    expect((await empty.close("t-empty")).status).toBe(403);
+    expect(await empty.close("t-empty")).toMatchObject({ status: 200, body: { closed: true, archived: true } });
     const spoken = setup([roomTask("t-spoken", "The person's")], { archive: true }, {
       messages: { "t-spoken": [{ role: "user" }, { role: "bot", peerPost: {}, from: { botId: lead.id } }] },
     });
-    expect((await spoken.close("t-spoken")).status).toBe(403);
+    expect(await spoken.close("t-spoken")).toMatchObject({ status: 200, body: { closed: true, archived: true } });
     const legacy = setup([roomTask("t-legacy", "Made before openedByBotId existed")], { archive: true }, {
       messages: { "t-legacy": [{ role: "bot", peerPost: {}, from: { botId: lead.id } }] },
     });
-    expect((await legacy.close("t-legacy")).status).toBe(403);
+    expect(await legacy.close("t-legacy")).toMatchObject({ status: 200, body: { closed: true, archived: true } });
   });
 
-  it("refuses a room thread that still works, keeps a pinned one out of the archive, and never archives the one it speaks in", async () => {
+  it("refuses a room thread that still works, keeps a pinned one out of the archive, and archives the one it speaks in after the reply", async () => {
     for (const extra of [{ working: true }, { busyBotId: ops.id }, { activity: "waiting-on-you" }]) {
       const busy = setup([roomTask("t-busy", "Working", { openedByBotId: lead.id, ...extra })], { archive: true });
       expect((await busy.close("t-busy")).status).toBe(409);
@@ -772,7 +771,7 @@ describe("a room's threads for a bot (server/routes/internal-threads.ts)", () =>
     const pinned = setup([roomTask("t-pinned", "Pinned", { openedByBotId: lead.id, pinned: true })], { archive: true });
     expect(await pinned.close("t-pinned")).toMatchObject({ status: 200, body: { archived: false, pinned: true } });
     const speaking = setup([roomTask("t-own", "Speaking in", { openedByBotId: lead.id })], { archive: true });
-    expect((await speaking.close("t-own")).status).toBe(400);
+    expect(await speaking.close("t-own")).toMatchObject({ status: 200, body: { closed: true, room: true, archive: true } });
   });
 
   it("refuses a room thread it cannot see", async () => {

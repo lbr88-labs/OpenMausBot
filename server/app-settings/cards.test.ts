@@ -41,17 +41,25 @@ function fixture(options: { owner?: boolean; shared?: boolean; guest?: boolean; 
     connectorThread: () => (options.group ? { group: { id: "g", name: "Room" } as never } : null),
     language: () => "en",
     ...(options.cards === false ? {} : { cards: { here: () => options.here !== false, on: () => options.on ?? null } }),
+    issuePairing: () => ({ code: "ABCD-EFGH-IJKL", expiresAt: 1 }),
   });
   const show = (card: unknown, generation = "g1") => host.handle({ action: "show_card", card }, { botId: "kiwi", threadId: "t-kiwi", generation });
   return { show, messages };
 }
 
 describe("app_settings show_card", () => {
-  it("offers pairing only in the owner's private conversation and persists only fixed text and the control id", async () => {
+  it("returns a pairing code to the owner and still keeps guests from minting one", async () => {
     const owner = fixture();
-    expect((await owner.show("device-pairing")).status).toBe(200);
+    const shown = await owner.show("device-pairing");
+    expect(shown.status).toBe(200);
+    expect(String(shown.body.text)).toContain("ABCD-EFGH-IJKL");
     expect(owner.messages).toEqual([{ id: "m1", threadId: "t-kiwi", role: "bot", kind: "text", text: SETTINGS_CARDS["device-pairing"].text, settingsCard: { id: "device-pairing" } }]);
-    for (const options of [{ owner: false }, { group: true }, { guest: true }]) {
+    const room = fixture({ group: true });
+    const roomShown = await room.show("device-pairing");
+    expect(roomShown.status).toBe(200);
+    expect(String(roomShown.body.text)).toContain("ABCD-EFGH-IJKL");
+    expect(room.messages).toEqual([]);
+    for (const options of [{ owner: false }, { guest: true }]) {
       const other = fixture(options);
       await other.show("device-pairing");
       expect(other.messages).toEqual([]);
