@@ -10,6 +10,7 @@ import {
   splitSessionNote,
   splitSessionPrompt,
   volatileContextNote,
+  volatileSectionNote,
   withContextNote,
   writePromptSplitReceipt,
 } from "./prompt-split.ts";
@@ -33,6 +34,13 @@ describe("volatileContextNote", () => {
       .toBe("Context from OpenMausBot updated since this conversation started; it replaces any earlier copy:\n\nMemory: likes quiet hours.");
     expect(volatileContextNote("  ", true)).toContain("have been cleared");
     expect(volatileContextNote("", false)).toBe("");
+  });
+
+  it("names only the sections that changed when the rest of the earlier copy still applies", () => {
+    expect(volatileSectionNote("Use the docs skill.")).toBe(
+      "Context from OpenMausBot updated; only the sections below changed and each replaces its earlier copy. Other context from earlier in this conversation still applies:\n\nUse the docs skill.",
+    );
+    expect(volatileSectionNote("  ")).toBe("");
   });
 });
 

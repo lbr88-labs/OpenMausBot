@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DATA_DIR } from "../config.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { TURN_CLOCK_LEAD } from "../turn-clock.ts";
 import type { CodexApprovalParams } from "./codex-approval-config.ts";
 import { OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
 import { CodexRpcError } from "./codex-errors.ts";
@@ -32,10 +33,22 @@ export function codexSandboxNote(
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const EMPTY_DIGEST = digest("");
 const UNCONFIRMED_DIGEST = digest("\0unconfirmed");
+const RECALL_BLOCK = /Recalled for this message —[\s\S]*?\[end of recalled passages — the message follows\]/g;
+const RECALLED_TAG = /<recalled\b[\s\S]*?<\/recalled>/g;
+
+export function codexVolatileCarry(volatile: string): string {
+  return volatile
+    .replace(RECALL_BLOCK, "")
+    .replace(RECALLED_TAG, "")
+    .split("\n")
+    .filter((line) => !line.startsWith(TURN_CLOCK_LEAD))
+    .join("\n");
+}
 
 export interface CodexInstructionReceipt {
   instructions: string;
   volatile?: string;
+  volatileSections?: Record<string, string>;
   roster?: string;
   launchedInstructions?: string;
   launchedRoster?: string;
@@ -57,6 +70,8 @@ export interface SyncCodexInstructionsOptions {
   configUpdated?: boolean;
   /** Id, length and label of each section of the stable prompt, in order, as `instructions` starts with them. */
   layout?: ReadonlyArray<readonly [string, number, string?]>;
+  /** Id, length and label of each section of the volatile prompt, in order, as `volatile` starts with them. */
+  volatileLayout?: ReadonlyArray<readonly [string, number, string?]>;
   /** Characters of developer content the thread may carry before a fresh session; defaults to the provider cap. */
   limit?: number;
   /** Told about every block sent again or reset, and why. */
@@ -80,6 +95,8 @@ export interface SyncCodexInstructionsResult {
   hadRoster: boolean;
   commitVolatile: (() => void) | null;
   resetSession: false | "instruction-overflow" | "instruction-unsupported";
+  volatileText: string;
+  volatilePartial: boolean;
 }
 
 // Providers merge developer content into one system prompt with a hard character cap (GLM rejects above 100,000); 85,000 leaves room for Codex's own developer blocks.
@@ -135,6 +152,63 @@ function sectionOpenings(
 
 export function codexStableLayout(stable: string, layout: SyncCodexInstructionsOptions["layout"]): SyncCodexInstructionsOptions["layout"] {
   return layout && layout.reduce((total, [, length]) => total + length, 0) === stable.length ? layout : undefined;
+}
+
+function volatileSectionDigests(volatile: string, layout: SyncCodexInstructionsOptions["volatileLayout"]): Record<string, string> | undefined {
+  const fitted = layout && layout.every(([, length]) => isNonNegativeInt(length)) && layout.reduce((total, [, length]) => total + length, 0) === volatile.length ? layout : undefined;
+  if (!fitted) return undefined;
+  const sections: Record<string, string> = {};
+  let offset = 0;
+  for (const [id, length] of fitted) {
+    sections[id] = sectionDigest(codexVolatileCarry(volatile.slice(offset, offset + length)));
+    offset += length;
+  }
+  return sections;
+}
+
+function volatileSectionTexts(volatile: string, layout: NonNullable<SyncCodexInstructionsOptions["volatileLayout"]>): Array<{ id: string; label: string; text: string }> {
+  const sections: Array<{ id: string; label: string; text: string }> = [];
+  let offset = 0;
+  for (const [id, length, label] of layout) {
+    sections.push({ id, label: label ?? id, text: codexVolatileCarry(volatile.slice(offset, offset + length)) });
+    offset += length;
+  }
+  return sections;
+}
+
+function volatileTurnDelivery(
+  volatile: string,
+  carryText: string,
+  layout: SyncCodexInstructionsOptions["volatileLayout"],
+  sections: Record<string, string> | undefined,
+  previous: CodexInstructionReceipt | null,
+  resumed: boolean,
+  mentionTurn: boolean,
+  hadVolatile: boolean,
+): { deliver: boolean; text: string; partial: boolean } {
+  if (!resumed || previous?.volatileSections === undefined || sections === undefined || !layout) {
+    const deliver = !resumed || previous?.volatile !== digest(carryText) || mentionTurn;
+    return { deliver, text: deliver ? carryText : "", partial: false };
+  }
+  const changed = Object.keys(sections).filter((id) => previous.volatileSections?.[id] !== sections[id]);
+  const withdrawn = Object.keys(previous.volatileSections ?? {}).filter((id) => !(id in sections) && previous.volatileSections?.[id] !== EMPTY_SECTION);
+  if (mentionTurn && !changed.includes("mentions") && "mentions" in sections) changed.push("mentions");
+  if (changed.length === 0 && withdrawn.length === 0) return { deliver: false, text: "", partial: false };
+  if (!carryText && hadVolatile) return { deliver: true, text: "", partial: false };
+  if (!hadVolatile) return { deliver: true, text: carryText, partial: false };
+  const fitted = layout.every(([, length]) => isNonNegativeInt(length)) && layout.reduce((total, [, length]) => total + length, 0) === volatile.length ? layout : undefined;
+  if (!fitted) return { deliver: true, text: carryText, partial: false };
+  const parts = volatileSectionTexts(volatile, fitted);
+  const delivered = [
+    ...parts.filter((part) => changed.includes(part.id) && part.text.trim() !== "").map((part) => part.text.trim()),
+    ...withdrawn.map((id) => {
+      const earlier = parts.find((part) => part.id === id);
+      return `The "${earlier?.label ?? id}" context from earlier in this conversation no longer applies.`;
+    }),
+  ];
+  const text = delivered.join("\n\n");
+  if (!text) return { deliver: hadVolatile, text: "", partial: false };
+  return { deliver: true, text, partial: true };
 }
 
 function skillsContext(index: string) {
@@ -272,6 +346,7 @@ function parseReceipt(raw: string | undefined): CodexInstructionReceipt | null {
         return {
           instructions: record.instructions,
           ...(typeof record.volatile === "string" && isFingerprint(record.volatile) ? { volatile: record.volatile } : {}),
+          ...(isSectionDigests(record.volatileSections) ? { volatileSections: record.volatileSections } : {}),
           ...(typeof record.roster === "string" && isFingerprint(record.roster) ? { roster: record.roster } : {}),
           ...(typeof record.launchedInstructions === "string" && isFingerprint(record.launchedInstructions) ? { launchedInstructions: record.launchedInstructions } : {}),
           ...(typeof record.launchedRoster === "string" && isFingerprint(record.launchedRoster) ? { launchedRoster: record.launchedRoster } : {}),
@@ -358,12 +433,16 @@ export async function syncCodexInstructions(
   const fingerprint = digest(keyedInstructions);
   const fullFingerprint = digest(instructions);
   const rosterFingerprint = digest(roster);
-  const volatileFingerprint = digest(volatile);
+  const volatileCarry = codexVolatileCarry(volatile);
+  const carryText = volatileCarry.trim() ? volatileCarry : "";
+  const volatileSections = volatileSectionDigests(volatile, options?.volatileLayout);
+  const volatileFingerprint = digest(carryText);
   const previous = readReceipt(path);
   // Without a count, the thread still carries the block it was launched with; assume one as long as this one.
   const injected = previous?.injected ?? previous?.launchedLength ?? (resumed ? instructions.length : 0);
   const sections = sectionDigestsWithoutRoster(instructions, options?.layout, roster);
   const hadVolatile = typeof previous?.volatile === "string" && previous.volatile !== EMPTY_DIGEST;
+  const volatileDelivery = volatileTurnDelivery(volatile, carryText, options?.volatileLayout, volatileSections, previous, resumed, mentionTurn, hadVolatile);
   const hadRoster = typeof previous?.roster === "string" && previous.roster !== EMPTY_DIGEST;
   const legacyUnchanged = previous !== null && previous.roster === undefined && roster !== "" && previous.instructions === fullFingerprint;
   const instructionsChanged = resumed && previous?.instructions !== fingerprint && !legacyUnchanged;
@@ -385,7 +464,7 @@ export async function syncCodexInstructions(
     logUpdate("reset");
     // Superseded blocks stay in the thread until codex compacts, so another injection would only push the
     // provider's system prompt past its cap; the driver's fresh-session recovery is the only cleanup.
-    return { deliverVolatile: false, hadVolatile, deliverRoster: false, hadRoster, commitVolatile: null, resetSession: "instruction-overflow" };
+    return { deliverVolatile: false, hadVolatile, deliverRoster: false, hadRoster, commitVolatile: null, resetSession: "instruction-overflow", volatileText: "", volatilePartial: false };
   }
   if (instructionsChanged) {
     // Codex 0.153.4 keeps the old initial developer message until compaction, so an update is appended
@@ -419,7 +498,7 @@ export async function syncCodexInstructions(
       if (error instanceof Error && /method not found|unknown method|unknown variant `thread\/inject_items`/i.test(error.message)) {
         if (canReset) {
           logUpdate("reset");
-          return { deliverVolatile: false, hadVolatile, deliverRoster: false, hadRoster, commitVolatile: null, resetSession: "instruction-unsupported" };
+          return { deliverVolatile: false, hadVolatile, deliverRoster: false, hadRoster, commitVolatile: null, resetSession: "instruction-unsupported", volatileText: "", volatilePartial: false };
         }
         throw new Error(`This Codex version cannot update bot instructions in a resumed session. Update Codex and retry: ${error.message}`, { cause: error });
       }
@@ -432,7 +511,7 @@ export async function syncCodexInstructions(
   const deliverRoster = !rosterDeliveredInDeveloper && (
     previous?.roster !== undefined ? previous.roster !== rosterFingerprint : roster !== ""
   );
-  const deliverVolatile = !resumed || previous?.volatile !== volatileFingerprint || mentionTurn;
+  const deliverVolatile = volatileDelivery.deliver;
   const launchedInstructions = configUpdated
     ? fingerprint
     : previous?.launchedInstructions ?? (previous ? (legacyUnchanged ? fingerprint : previous.instructions) : undefined);
@@ -449,6 +528,7 @@ export async function syncCodexInstructions(
     instructions: fingerprint,
     injected: nextInjected,
     ...(acknowledgedRoster !== undefined ? { roster: acknowledgedRoster } : {}),
+    ...(volatileSections ? { volatileSections } : {}),
     ...(launchedInstructions !== undefined && launchedInstructions !== fingerprint ? { launchedInstructions } : {}),
     ...(launchedRoster !== undefined ? { launchedRoster } : {}),
     ...(launchedLength !== undefined ? { launchedLength } : {}),
@@ -462,8 +542,10 @@ export async function syncCodexInstructions(
     launchedLength !== previous?.launchedLength;
   if (!resumed || instructionsChanged || legacyUnchanged || launchedChanged) {
     // Pending in-turn volatile and roster digests stay uncommitted until turn/start accepts, so a rejected turn redelivers.
+    const { volatileSections: _pendingVolatileSections, ...withoutVolatileSections } = acknowledged;
     const persisted: CodexInstructionReceipt = {
-      ...acknowledged,
+      ...withoutVolatileSections,
+      ...(previous?.volatileSections ? { volatileSections: previous.volatileSections } : {}),
       ...(resumed && !instructionsChanged && previous?.volatile !== undefined ? { volatile: previous.volatile } : {}),
     };
     mkdirSync(directory, { recursive: true });
@@ -475,6 +557,7 @@ export async function syncCodexInstructions(
     instructionsChanged ||
     legacyUnchanged ||
     previous?.volatile !== volatileFingerprint ||
+    (volatileSections !== undefined && previous?.volatileSections === undefined) ||
     finalRoster !== previous?.roster;
   const compactionEpoch = compactionEpochs.get(path) ?? 0;
   const commitVolatile = !needsCommit
@@ -484,10 +567,11 @@ export async function syncCodexInstructions(
         const committed: CodexInstructionReceipt = {
           ...acknowledged,
           volatile: volatileFingerprint,
+          ...(volatileSections ? { volatileSections } : {}),
           ...(finalRoster !== undefined ? { roster: finalRoster } : {}),
         };
         mkdirSync(directory, { recursive: true });
         writeFileAtomic(path, JSON.stringify(committed), { mode: 0o600 });
       };
-  return { deliverVolatile, hadVolatile, deliverRoster, hadRoster, commitVolatile, resetSession: false };
+  return { deliverVolatile, hadVolatile, deliverRoster, hadRoster, commitVolatile, resetSession: false, volatileText: volatileDelivery.text, volatilePartial: volatileDelivery.partial };
 }

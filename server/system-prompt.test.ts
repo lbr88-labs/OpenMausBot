@@ -158,6 +158,7 @@ describe("buildSystemPrompt", () => {
     expect(built.volatile).toContain("@Fig");
     expect(built.volatile).toContain("today 20:48");
     expect(built.volatile).not.toContain("Search past sessions");
+    expect(built.volatileLayout.reduce((sum, [, length]) => sum + length, 0)).toBe(built.volatile.length);
   });
 
   // How memory works and how to choose a computer are the same every turn, so they are cached; what memory holds and

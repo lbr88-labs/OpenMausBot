@@ -720,6 +720,82 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(turnText(fourth)).toContain("fourth");
   });
 
+  it("does not re-inject the large volatile block when only the turn clock changes", async () => {
+    await fx.create({ mode: "resume" });
+    const memory = `Memory: likes quiet hours. ${"keep going. ".repeat(1_500)}`;
+    const send = async (dumpName: string, text: string, cursor?: string) => {
+      process.env.FAKE_CODEX_DUMP = join(fx.scratch, dumpName);
+      const { turnId } = await fx.instance.adapter.sendTurn({
+        threadId: "t-clock-volatile",
+        text,
+        system: "Stable rules.",
+        systemStable: "Stable rules.",
+        systemVolatile: memory,
+        ...(cursor ? { resumeCursor: cursor } : {}),
+      });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return JSON.parse(readFileSync(join(fx.scratch, dumpName), "utf8")).calls as Array<{
+        method: string;
+        params: Record<string, unknown>;
+      }>;
+    };
+    const turnText = (calls: Array<{ method: string; params: Record<string, unknown> }>) =>
+      (calls.find((c) => c.method === "turn/start")?.params?.input as Array<{ text?: string }> | undefined)?.[0]?.text;
+    const firstClock = "Current time when this message was sent: Friday, 2026-10-09 18:00 UTC (UTC+00:00).";
+    const secondClock = "Current time when this message was sent: Friday, 2026-10-09 18:01 UTC (UTC+00:00).";
+    const first = await send("clock-volatile-1.json", `${firstClock}\n\nfirst`);
+    const second = await send("clock-volatile-2.json", `${secondClock}\n\nsecond`, "codex-thread-1");
+    expect(turnText(first)).toContain("Memory: likes quiet hours.");
+    expect(turnText(second)).toBe(`second\n\n${secondClock}`);
+    expect(turnText(second)).not.toContain("Memory: likes quiet hours.");
+    expect(fx.recorder.events.filter((e) => e.type === "turn.retrying" && e.reason === "instruction_overflow")).toEqual([]);
+    expect(second.some((c) => c.method === "thread/start")).toBe(false);
+  });
+
+  it("does not re-inject memory when the volatile half carries a new clock line or skill snippet", async () => {
+    await fx.create({ mode: "resume" });
+    const memory = `Memory: likes quiet hours. ${"keep going. ".repeat(1_500)}`;
+    const send = async (dumpName: string, text: string, volatile: string, layout: Array<[string, number, string]>, cursor?: string) => {
+      process.env.FAKE_CODEX_DUMP = join(fx.scratch, dumpName);
+      const { turnId } = await fx.instance.adapter.sendTurn({
+        threadId: "t-volatile-carry",
+        text,
+        system: "Stable rules.",
+        systemStable: "Stable rules.",
+        systemVolatile: volatile,
+        systemVolatileLayout: layout,
+        ...(cursor ? { resumeCursor: cursor } : {}),
+      });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return JSON.parse(readFileSync(join(fx.scratch, dumpName), "utf8")).calls as Array<{
+        method: string;
+        params: Record<string, unknown>;
+      }>;
+    };
+    const turnText = (calls: Array<{ method: string; params: Record<string, unknown> }>) =>
+      (calls.find((c) => c.method === "turn/start")?.params?.input as Array<{ text?: string }> | undefined)?.[0]?.text;
+    const clock = (minute: string) => `Current time when this message was sent: Friday, 2026-10-09 18:${minute} UTC (UTC+00:00).`;
+    const skills = (name: string) => `\n\nUse the ${name} skill.`;
+    const layout = (clockLine: string, skill: string): Array<[string, number, string]> => [
+      ["memory", `${clockLine}\n\n${memory}`.length, "Memory"],
+      ["skill-instructions", skill.length, "Skill instructions"],
+    ];
+    const firstVolatile = `${clock("00")}\n\n${memory}${skills("deploy")}`;
+    const first = await send("carry-1.json", "first", firstVolatile, layout(clock("00"), skills("deploy")));
+    const clockOnly = `${clock("01")}\n\n${memory}${skills("deploy")}`;
+    const second = await send("carry-2.json", "second", clockOnly, layout(clock("01"), skills("deploy")), "codex-thread-1");
+    const skillChanged = `${clock("02")}\n\n${memory}${skills("docs")}`;
+    const third = await send("carry-3.json", "third", skillChanged, layout(clock("02"), skills("docs")), "codex-thread-1");
+    expect(turnText(first)).toContain("Memory: likes quiet hours.");
+    expect(turnText(first)).not.toContain("Current time when this message was sent:");
+    expect(turnText(second)).toBe("second");
+    expect(turnText(third)).toContain("Use the docs skill.");
+    expect(turnText(third)).toContain("third");
+    expect(turnText(third)).not.toContain("Memory: likes quiet hours.");
+    expect(third.some((c) => c.method === "thread/start")).toBe(false);
+    expect(fx.recorder.events.filter((e) => e.type === "turn.retrying" && e.reason === "instruction_overflow")).toEqual([]);
+  });
+
   it("delivers team roster updates in-turn without injecting developer blocks or resetting the session", async () => {
     await fx.create({ mode: "resume" });
     const baseRules = "x".repeat(35_000);
