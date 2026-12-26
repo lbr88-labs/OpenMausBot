@@ -28,10 +28,18 @@ export const VOLATILE_CONTEXT_NOTE_PREFIX =
 export const VOLATILE_CONTEXT_CLEARED_NOTE =
   "The OpenMausBot context notes from earlier in this conversation have been cleared; the standing instructions still apply.";
 
+export const VOLATILE_CONTEXT_PARTIAL_PREFIX =
+  "Context from OpenMausBot updated; only the sections below changed and each replaces its earlier copy. Other context from earlier in this conversation still applies:";
+
 export function volatileContextNote(volatile: string, hadVolatile: boolean): string {
   const text = volatile.trim();
   if (text) return VOLATILE_CONTEXT_NOTE_PREFIX + "\n\n" + text;
   return hadVolatile ? VOLATILE_CONTEXT_CLEARED_NOTE : "";
+}
+
+export function volatileSectionNote(volatile: string): string {
+  const text = volatile.trim();
+  return text ? VOLATILE_CONTEXT_PARTIAL_PREFIX + "\n\n" + text : "";
 }
 
 export function withContextNote(note: string, text: string): string {
