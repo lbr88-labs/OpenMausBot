@@ -43,7 +43,7 @@ export function coordinateResultMessage(reply: "none" | "poll" | "resume", answe
   if (answeredOnly) return "Answered for the person. Nothing from this call comes back or resumes you; continue your turn and tell the person what you answered.";
   return reply === "poll"
     ? "Handed to the coordinator. Read each result with assignment_status (id: a receipt's requestId, or rootId for the whole call), long-polling with wait_ms."
-    : "End your turn after sending all work. These actual teammates will reply and resume you automatically. Do not poll or wait.";
+    : "Handed on. These actual teammates will reply and resume you automatically. Do not poll or wait. Continue independent dispatches or other work in this turn; end the turn only when nothing else can move forward without a reply.";
 }
 
 /** Security invariant: on a team a Chief answers a teammate's question only for the person it is for, and only in a turn that person drives.

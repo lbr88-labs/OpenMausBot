@@ -74,9 +74,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "reply-habits": 2958,
   "tool-bridge": 593,
   "sign-in": 2333,
-  "chief-of-staff": 4856,
+  // +491 on purpose: keep coordinating after a hand-off, save memory only when asked, and use helper threads for own multi-step work.
+  "chief-of-staff": 5347,
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
-  "memory-rules": 2338,
+  // +278 on purpose: save memory only when the person asks or states a preference they want saved.
+  "memory-rules": 2616,
   "setup": 2396,
   "meetings": 296,
   "computer-selection": 1196,

@@ -56,6 +56,9 @@ describe("what a coordinate_bots call tells its sender", () => {
 
   it("leaves resume and poll messages alone", () => {
     expect(coordinateResultMessage("resume", false, ["queued"])).not.toContain("Queued one way");
+    expect(coordinateResultMessage("resume", false, ["queued"])).toContain("Do not poll or wait");
+    expect(coordinateResultMessage("resume", false, ["queued"])).toContain("Continue independent dispatches or other work in this turn");
+    expect(coordinateResultMessage("resume", false, ["queued"])).not.toContain("End your turn after sending all work");
     expect(coordinateResultMessage("poll", false, ["queued"])).toContain("assignment_status");
   });
 });
