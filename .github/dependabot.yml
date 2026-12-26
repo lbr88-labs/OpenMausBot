@@ -1,0 +1,91 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /relay
+      - /connector
+      - /companion
+      - /packages/mausbot-sdk
+      - /packages/phone-protocol
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: 10:00
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "[skip ci] deps"
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      npm-versions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  - package-ecosystem: cargo
+    directories:
+      - /connector/rust
+      - /relay/rust
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: 10:00
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "[skip ci] deps"
+    groups:
+      cargo-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      cargo-versions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /connector
+      - /deploy/local
+      - /relay
+      - /.oss-scanner
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: 10:00
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "[skip ci] deps"
+    groups:
+      docker-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      docker-versions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: 10:00
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "[skip ci] deps"
+    groups:
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      github-actions-versions:
+        applies-to: version-updates
+        patterns:
+          - "*"
