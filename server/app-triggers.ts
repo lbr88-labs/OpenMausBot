@@ -25,7 +25,8 @@ import type { EventRouter } from "./routine-events.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { DATA_DIR } from "./config.ts";
 import type { RoutineRunOn } from "./routines.ts";
-import { isReservedDestination, savedDestination } from "../shared/destination.ts";
+import { savedDestination } from "../shared/destination.ts";
+import { applyEventDestination } from "./event-destination.ts";
 
 export const DEFAULT_MAX_PENDING_RUNS = 3;
 const MAX_ATTEMPTS = 2_000;
@@ -179,25 +180,6 @@ export interface AppTriggerPatch {
   restoreConfig?: Record<string, unknown>;
 }
 
-function applyAppDestination(
-  trigger: { botId: string; destination?: string; preferredThreadId?: string },
-  patch: { destination?: string | null; preferredThreadId?: string | null },
-  options: Pick<AppTriggerManagerOptions, "canChooseEventThread">,
-) {
-  const asked = patch.destination !== undefined ? patch.destination : patch.preferredThreadId;
-  if (asked === undefined) return;
-  if (asked === null || asked.trim() === "" || asked.trim() === "main") {
-    delete trigger.destination;
-    delete trigger.preferredThreadId;
-    return;
-  }
-  const destination = asked.trim();
-  if (!options.canChooseEventThread?.(trigger.botId, destination)) throw new AppTriggerError("Choose main, results, a bot, or an open thread");
-  trigger.destination = destination;
-  if (!isReservedDestination(destination)) trigger.preferredThreadId = destination;
-  else delete trigger.preferredThreadId;
-}
-
 const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 const active = (status: string) => /^active$/i.test(status);
 const ACCOUNT_NOT_ALLOWED = "Its bot may no longer use this account. Allow it again under the bot's Access settings, or make the automation for an account the bot may use.";
@@ -330,7 +312,7 @@ export class AppTriggerManager {
       ...(input.sameConversation ? { sameConversation: true } : {}),
       received: 0, filtered: 0, createdAt: now, updatedAt: now,
     };
-    applyAppDestination(trigger, input, this.options);
+    applyEventDestination(trigger, input, this.options.canChooseEventThread, (message) => { throw new AppTriggerError(message); });
     await this.exclusive(async () => {
       if (this.triggers.some((candidate) => candidate.id === trigger.id)) throw new AppTriggerError("An automation with this id already exists.", 409);
       const duplicate = this.triggers.find((trigger) => trigger.enabled && trigger.botId === input.botId && trigger.event === type.slug &&
@@ -399,7 +381,7 @@ export class AppTriggerManager {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
         if (refusal) throw new AppTriggerError(refusal, 409);
       }
-      applyAppDestination(trigger, patch, this.options);
+      applyEventDestination(trigger, patch, this.options.canChooseEventThread, (message) => { throw new AppTriggerError(message); });
       const previous = trigger.remote.triggerId;
       const previousConfig = JSON.stringify(trigger.config);
       Object.assign(trigger, {

@@ -12,7 +12,8 @@ import { readTriggerFile, writeTriggerFile } from "./trigger-storage.ts";
 import type { EventRouter } from "./routine-events.ts";
 import { schemaIssue, type JsonValue } from "./schema.ts";
 import { AUTHORITY, fromNote, fromNoteWith, webhookWho } from "./provenance-label.ts";
-import { isReservedDestination, savedDestination } from "../shared/destination.ts";
+import { savedDestination } from "../shared/destination.ts";
+import { applyEventDestination } from "./event-destination.ts";
 
 export type WebhookTriggerInput = z.input<typeof triggerInputSchema>;
 export type WebhookVerificationSample = z.output<typeof verificationSampleSchema>;
@@ -132,9 +133,7 @@ const triggerInputSchema = z.object({
   eventTypes: eventTypesSchema,
   payloadFilter: payloadFilterSchema.nullable().optional(),
   maxPendingRuns: maxPendingRunsSchema.nullable().optional(),
-  sameConversation: z.boolean().optional(),
-  destination: z.string().max(128).nullable().optional(),
-  preferredThreadId: z.string().min(1).max(128).nullable().optional(),
+  sameConversation: z.boolean().optional(), destination: z.string().max(128).nullable().optional(), preferredThreadId: z.string().min(1).max(128).nullable().optional(),
 });
 const triggerPatchSchema = triggerInputSchema.partial();
 const verificationSampleSchema = z.object({
@@ -160,8 +159,7 @@ const storedWebhookSchema = z.object({
   lastRunId: z.string().optional(),
   resultsThreadId: z.string().min(1).optional(),
   preferredThreadId: z.string().min(1).optional(),
-  lastReportedThreadId: z.string().min(1).optional(),
-  destination: z.string().min(1).optional(),
+  lastReportedThreadId: z.string().min(1).optional(), destination: z.string().min(1).optional(),
   deliveryCount: z.number().int().nonnegative(),
   verificationPending: z.boolean().optional(),
   verifiedAt: z.number().finite().nonnegative().optional(),
@@ -320,32 +318,6 @@ function parseTriggerPatch(value: JsonValue): z.output<typeof triggerPatchSchema
   const parsed = triggerPatchSchema.safeParse(value);
   if (!parsed.success) invalidInput(parsed.error);
   return parsed.data;
-}
-
-function applyEventDestination(
-  trigger: { botId: string; groupId?: string; destination?: string; preferredThreadId?: string },
-  patch: { destination?: string | null; preferredThreadId?: string | null },
-  options: Pick<WebhookManagerOptions, "canChooseEventThread">,
-) {
-  const asked = patch.destination !== undefined ? patch.destination : patch.preferredThreadId;
-  if (asked === undefined) {
-    const saved = savedDestination({ destination: trigger.destination, preferredThreadId: trigger.preferredThreadId });
-    if (!saved || saved === "main") {
-      delete trigger.destination;
-      delete trigger.preferredThreadId;
-    }
-    return;
-  }
-  if (asked === null || asked.trim() === "" || asked.trim() === "main") {
-    delete trigger.destination;
-    delete trigger.preferredThreadId;
-    return;
-  }
-  const destination = asked.trim();
-  if (trigger.groupId || !options.canChooseEventThread?.(trigger.botId, destination)) fail(400, "Choose main, results, a bot, or an open thread");
-  trigger.destination = destination;
-  if (!isReservedDestination(destination)) trigger.preferredThreadId = destination;
-  else delete trigger.preferredThreadId;
 }
 
 function publicTrigger(trigger: StoredWebhookTrigger): WebhookTrigger {
@@ -524,7 +496,7 @@ export class WebhookManager {
       updatedAt: now,
       deliveryCount: 0,
     };
-    applyEventDestination(trigger, parsed, this.options);
+    applyEventDestination(trigger, parsed, this.options.canChooseEventThread, (message) => fail(400, message));
     this.webhooks.unshift(trigger);
     this.save();
     this.emit(trigger);
@@ -588,20 +560,15 @@ export class WebhookManager {
     if (clean.botId !== trigger.botId || clean.groupId) {
       delete trigger.lastReportedThreadId;
       delete trigger.resultsThreadId;
-      delete trigger.preferredThreadId;
-      delete trigger.destination;
+      delete trigger.preferredThreadId; delete trigger.destination;
     }
     Object.assign(trigger, clean, { updatedAt: this.now() });
-    applyEventDestination(trigger, {
-      destination: patch.destination,
-      preferredThreadId: patch.preferredThreadId,
-    }, this.options);
+    applyEventDestination(trigger, patch, this.options.canChooseEventThread, (message) => fail(400, message));
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
     if (!clean.payloadFilter) delete trigger.payloadFilter;
     if (!clean.groupId) delete trigger.groupId;
     if (clean.maxPendingRuns === undefined) delete trigger.maxPendingRuns;
-    if (!clean.sameConversation) delete trigger.sameConversation;
-    if (!trigger.destination) delete trigger.destination;
+    if (!clean.sameConversation) delete trigger.sameConversation; if (!trigger.destination) delete trigger.destination;
     if (patch.enabled === false) {
       this.options.cancelQueued?.(trigger.id, "The webhook was paused before this delivery started");
     }
