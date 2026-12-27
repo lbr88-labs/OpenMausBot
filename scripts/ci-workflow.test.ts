@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { CI_TESTS, SELECTABLE_JOBS, SOURCE_GUARDS, vitestMatrix } from "./ci-scope.mjs";
-import { evaluate, interpolate } from "./testing/github-expression.ts";
+import { interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const requiredRuntimeJobs = ["build", "vitest", "packaged-server", "windows-cua", "electron-smokes"];
@@ -366,23 +366,16 @@ describe("CI concurrency", () => {
     expect(pinned).toBeGreaterThan(100);
   });
 
-  it("supersedes a pull request's Docker image run, keeps main's to one running and one waiting, and gives each tag and manual run its own", () => {
+  it("runs each Docker image event on its own, without a concurrency group", () => {
     const docker = parse(readFileSync(new URL("../.github/workflows/docker.yml", import.meta.url), "utf8"));
-    expect(docker.concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}");
-    const group = (github: Record<string, unknown>) => interpolate(docker.concurrency.group, { github });
-    expect(group({ event_name: "pull_request", event: { pull_request: { number: 7 } }, ref: "refs/pull/7/merge" })).toBe("docker-pr-7");
-    expect(group({ event_name: "push", ref: "refs/heads/main", run_id: 1 })).toBe("docker-refs/heads/main");
-    expect(group({ event_name: "push", ref: "refs/tags/v0.1.200", run_id: 1 })).toBe("docker-refs/tags/v0.1.200");
-    expect(group({ event_name: "workflow_dispatch", ref: "refs/tags/v0.1.200", run_id: 42 })).toBe("docker-workflow_dispatch-42");
+    expect(docker.concurrency).toBeUndefined();
   });
 
-  it("installs the server on Ubuntu 24.04 for a pull request, and on 22.04 too every night and by hand", () => {
+  it("installs the server on Ubuntu 24.04 for a pull request and by hand", () => {
     const installer = parse(readFileSync(new URL("../.github/workflows/server-installer.yml", import.meta.url), "utf8"));
-    expect(installer.on.schedule).toEqual([{ cron: expect.stringMatching(/^\d+ \d+ \* \* \*$/) }]);
+    expect(installer.on.schedule).toBeUndefined();
     expect(installer.on).toHaveProperty("workflow_dispatch");
-    const oses = (event_name: string) => evaluate(installer.jobs.e2e.strategy.matrix.os.replace(/^\$\{\{\s*|\s*\}\}$/g, ""), { github: { event_name } });
-    expect(oses("pull_request")).toEqual(["ubuntu-24.04"]);
-    for (const event of ["schedule", "workflow_dispatch"]) expect(oses(event), event).toEqual(["ubuntu-24.04", "ubuntu-22.04"]);
+    expect(installer.jobs.e2e["runs-on"]).toBe("ubuntu-24.04");
   });
 
   it("keeps the redundant Windows workflow available only for manual debugging", () => {

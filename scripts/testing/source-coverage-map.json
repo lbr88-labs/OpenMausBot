@@ -42,6 +42,7 @@
   "server/host/cloud-signed-host.ts",
   "server/host/connector-cards.ts",
   "server/host/email-draft-host.ts",
+  "server/host/finish-current-thread.ts",
   "server/host/first-hour-host.ts",
   "server/host/gmail-drafts.ts",
   "server/host/line-labels.ts",

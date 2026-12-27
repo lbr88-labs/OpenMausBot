@@ -86,14 +86,14 @@ const AGREED_BROAD_JOBS = new Set(["contributors.yml:cla"]);
  * The jobs that may hold `id-token: write`, which is the token that proves a build to npm without a stored one.
  * Each package npm trusts has one job that publishes it (the app, and the SDK), so only those hold it.
  */
-const APPROVED_OIDC_JOBS = new Set(["npm-package.yml:publish-npm", "mausbot-sdk.yml:publish"]);
+const APPROVED_OIDC_JOBS = new Set(["npm-package.yml:publish-npm"]);
 
 /**
  * OIDC jobs that must also wait on a GitHub environment. npm's trusted publisher matches the workflow file and the
  * environment, not the ref, so the environment (limited to release tags, approved by the owner) is what keeps a copy of
  * the workflow on a branch from publishing.
  */
-const OIDC_ENVIRONMENTS: Record<string, string> = { "mausbot-sdk.yml:publish": "npm-sdk" };
+const OIDC_ENVIRONMENTS: Record<string, string> = {};
 
 /** What a scope lets a job do, so a grant can be matched against the step that uses it. Only scopes whose use is
  * visible in the step's own text can be checked; the rest are left to the agreed list above. The publishing patterns
