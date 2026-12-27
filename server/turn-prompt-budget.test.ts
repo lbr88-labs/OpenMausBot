@@ -80,7 +80,8 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer-selection": 1196,
   "credential": 840,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
-  "routine": 2932,
+  // +187 on purpose: destination names the main chat, a Results chat, another bot, or a pinned thread.
+  "routine": 3119,
   "profile": 931,
   "team-memory": 315,
   // Both sandbox kinds carry +130 bytes on purpose: the person's own files (C:\Users\…, /Users/…, Desktop) are reached only on This computer.
@@ -89,11 +90,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 3816,
   "computer:vps": 4460,
   "computer:local": 4769,
-  "claude:direct-chat": 6648,
-  "claude:setup-chat": 9044,
+  "claude:direct-chat": 6838,
+  "claude:setup-chat": 9234,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 6648,
-  "codex:setup-chat": 9044,
+  "codex:direct-chat": 6838,
+  "codex:setup-chat": 9234,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };

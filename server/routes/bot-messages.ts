@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { guardedSendSchema } from "./guarded-send-schema.ts";
+
 import { ROOM_VIEW_ONLY } from "../../shared/app.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
@@ -277,14 +278,12 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (body.mode === "goal") {
         if (guarded || pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
-        const gone = directSendRefusal(bot.id, threadId, true);
-        if (gone) return json(res, gone.status, gone.body);
+        const gone = directSendRefusal(bot.id, threadId, true); if (gone) return json(res, gone.status, gone.body);
         const goalSendId = parseSendId(body.sendId);
         const accepted = goalSendId ? acceptedSendMatch(store.messagesFor(threadId), goalSendId, typed, undefined, "goal") : null;
         if (accepted?.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
         if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: accepted.message });
-        const goalRefused = directSendRefusal(bot.id, threadId);
-        if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
+        const goalRefused = directSendRefusal(bot.id, threadId); if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
         if (answerNever && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
         const message = goals.start(bot.id, threadId, typed, { sendId: goalSendId, sender: messageSender(auth) });
         store.setTaskAskedAt(bot.id, threadId, message.at, { reopen: true });
@@ -313,12 +312,10 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const sendBot = widgetOrigin ? store.bot(widgetOrigin.botId) : bot;
       const sendThreadId = widgetOrigin?.threadId ?? threadId;
       if (widgetOrigin && !sendBot) return json(res, 404, { error: "no such bot" });
-      const gone = directSendRefusal(sendBot!.id, sendThreadId, true);
-      if (gone) return json(res, gone.status, gone.body);
+      const gone = directSendRefusal(sendBot!.id, sendThreadId, true); if (gone) return json(res, gone.status, gone.body);
       const queuedAgain = Boolean(sendId && pendingDirectSend(bot.id, threadId, sendId));
       const alreadySent = queuedAgain || Boolean(sendId && store.messagesFor(threadId).some((message) => message.sendId === sendId));
-      const refused = alreadySent ? null : directSendRefusal(sendBot!.id, sendThreadId);
-      if (refused) return json(res, refused.status, refused.body);
+      const refused = alreadySent ? null : directSendRefusal(sendBot!.id, sendThreadId); if (refused) return json(res, refused.status, refused.body);
       if (answerNever && !alreadySent && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
       const appSent = fromAnApp ? prepareAppMessage(store, threadId, body.appMessage) : null;
       if (appSent && !appSent.ok) return json(res, appSent.status, { error: appSent.error });
@@ -946,10 +943,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       // the turn after it, often their queued message, is not theirs to stop with it.
       const turnId = typeof body.turnId === "string" ? body.turnId : undefined;
       if (body.turnId !== undefined && (!turnId || turnId.length > 200)) return json(res, 400, { error: "turnId must name a turn" });
-      const stop = (threadId: string) => {
-        if (body.sendQueued === true) deps.queuedSteers?.beforeStopAndSend(bot.id, threadId);
-        return stopThreadForPerson(bot.id, threadId, messageSender(auth));
-      };
+      const stop = (threadId: string) => { if (body.sendQueued === true) deps.queuedSteers?.beforeStopAndSend(bot.id, threadId); return stopThreadForPerson(bot.id, threadId, messageSender(auth)); };
       const stopRefused = (threadId: string): boolean => {
         const refusal = owners.stopRefusal(auth, threadId);
         if (refusal) json(res, 403, { error: refusal, code: "stop_not_yours" });
