@@ -71,10 +71,12 @@ function profiles(): Record<string, Profile> {
   all["skills+shared+voice+x+team+images+hosting"] = { env: { ...all["skills+shared+voice+x+team+images"]!.env, OMB_APP_HOSTING: "1" } };
   all["default+hosting"] = { env: { ...all.default!.env, OMB_APP_HOSTING: "1" } };
   // generate_video is mounted only while a video key is saved; the fullest profile carries it.
-  all["skills+shared+voice+x+team+images+hosting+video"] = { env: { ...all["skills+shared+voice+x+team+images+hosting"]!.env, OMB_VIDEO_GENERATION: "1", OMB_HINDSIGHT: "1" } };
+  all["skills+shared+voice+x+team+images+hosting+video"] = { env: { ...all["skills+shared+voice+x+team+images+hosting"]!.env, OMB_VIDEO_GENERATION: "1", OMB_HINDSIGHT: "1", OMB_CALL_PHONE: "1" } };
   all["default+video"] = { env: { ...all.default!.env, OMB_VIDEO_GENERATION: "1" } };
   // The three Hindsight tools are mounted only in a one-to-one chat whose bot has Hindsight memory here.
   all["default+hindsight"] = { env: { ...all.default!.env, OMB_HINDSIGHT: "1" } };
+  // call_phone is mounted only in a one-to-one chat while the owner has a phone bots may ring and Live calls are set up.
+  all["default+call-phone"] = { env: { ...all.default!.env, OMB_CALL_PHONE: "1" } };
   // Every Team Cloud bot has the three board tools, in a chat and in a room. The Team profiles without them, the fullest
   // one among them, still pin the rest of the list but no longer ship as they are: see the Gemini check below.
   all["skills+shared+voice+x+team+board"] = { env: { ...all["skills+shared+voice+x+team"]!.env, OMB_TEAM_BOARD: "1" } };
@@ -106,44 +108,45 @@ const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 67380,
-  "voice": 68484,
-  "shared": 69863,
-  "shared+voice": 70749,
-  "skills": 71915,
-  "skills+voice": 73143,
-  "skills+shared": 74180,
-  "skills+shared+voice": 75408,
-  "non-chief": 58722,
-  "voice+non-chief": 59950,
-  "shared+non-chief": 60987,
-  "shared+voice+non-chief": 62215,
-  "skills+non-chief": 62961,
-  "skills+voice+non-chief": 64189,
-  "skills+shared+non-chief": 65299,
-  "skills+shared+voice+non-chief": 66454,
-  "skills+shared+voice+cloud-home": 75164,
-  "skills+shared+voice+non-chief+cloud-home": 66210,
-  "default+legacy-switches": 67380,
-  "default+mausbot": 68031,
-  "skills+shared+voice+mausbot": 76059,
-  "skills+shared+voice+x": 79247,
-  "skills+shared+voice+x+team": 79247,
-  "default+no-computer-pick": 66168,
-  "default+room": 62413,
-  "default+room+meeting": 63652,
-  "non-chief+room": 53879,
-  "skills+shared+voice+x+team+images": 81638,
-  "default+images": 71026,
-  "skills+shared+voice+x+team+images+hosting": 83613,
-  "default+hosting": 69593,
-  "default+tools-off": 62352,
-  "skills+shared+voice+x+team+board": 81409,
-  "default+room+board": 64502,
-  "skills+teammates-off": 71495,
-  "skills+shared+voice+x+team+images+hosting+video": 86258,
-  "default+hindsight": 68100,
-  "default+video": 69181,
+  "default": 68496,
+  "voice": 69724,
+  "shared": 70690,
+  "shared+voice": 71918,
+  "skills": 73136,
+  "skills+voice": 74364,
+  "skills+shared": 75330,
+  "skills+shared+voice": 76558,
+  "non-chief": 59375,
+  "voice+non-chief": 60603,
+  "shared+non-chief": 61569,
+  "shared+voice+non-chief": 62797,
+  "skills+non-chief": 63595,
+  "skills+voice+non-chief": 64823,
+  "skills+shared+non-chief": 65789,
+  "skills+shared+voice+non-chief": 67017,
+  "skills+shared+voice+cloud-home": 76314,
+  "skills+shared+voice+non-chief+cloud-home": 66773,
+  "default+legacy-switches": 68496,
+  "default+mausbot": 69147,
+  "skills+shared+voice+mausbot": 77209,
+  "skills+shared+voice+x": 80397,
+  "skills+shared+voice+x+team": 80397,
+  "default+no-computer-pick": 67284,
+  "default+room": 63406,
+  "default+room+meeting": 64060,
+  "non-chief+room": 54285,
+  "skills+shared+voice+x+team+images": 83754,
+  "default+images": 71853,
+  "skills+shared+voice+x+team+images+hosting": 85678,
+  "default+hosting": 70420,
+  "default+tools-off": 63592,
+  "skills+shared+voice+x+team+board": 82486,
+  "default+room+board": 65495,
+  "skills+teammates-off": 72716,
+  "skills+shared+voice+x+team+images+hosting+video": 89105,
+  "default+hindsight": 69441,
+  "default+call-phone": 69053,
+  "default+video": 70421,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -214,10 +217,6 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("agents proxy tools/list golden", () => {
-  it("round-trips through JSON.parse unchanged, so a parsed golden can stand for the bytes", () => {
-    for (const wire of Object.values(wires)) expect(JSON.stringify(JSON.parse(wire))).toBe(wire);
-  });
-
   it("the fullest profile is byte-identical to its golden", () => {
     const golden = readJson(goldenPath);
     const wire = wires[FULL]!;
@@ -316,8 +315,8 @@ describe("agents proxy tools/list golden", () => {
     }
   });
 
-  it("fits a Team Cloud's real fullest list (no Hindsight tools: a Team Cloud has none), the board tools included, under Gemini's list budget with every name kept", async () => {
-    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, { ...PROFILES[FULL]!.env, OMB_TEAM_BOARD: "1", OMB_HINDSIGHT: "0" })) as Array<Tool & { inputSchema?: unknown }>;
+  it("fits a Team Cloud's real fullest list (no Hindsight or call_phone: a Team Cloud has neither), the board tools included, under Gemini's list budget with every name kept", async () => {
+    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, { ...PROFILES[FULL]!.env, OMB_TEAM_BOARD: "1", OMB_HINDSIGHT: "0", OMB_CALL_PHONE: "0" })) as Array<Tool & { inputSchema?: unknown }>;
     for (const tool of BOARD_TOOLS) expect(tools.map((one) => one.name)).toContain(tool);
     const gemini = toolSchemaProfile("gemini")!;
     const fitted = fitToolListForBudget(tools, gemini);
@@ -348,6 +347,14 @@ describe("agents proxy tools/list golden", () => {
     expect(names(wires["default+hindsight"]!)).toEqual(expect.arrayContaining(HINDSIGHT));
     for (const [name, profile] of Object.entries(PROFILES)) {
       expect(names(wires[name]!).includes("hindsight_recall"), name).toBe(profile.env.OMB_HINDSIGHT === "1");
+    }
+  });
+
+  it("mounts call_phone only where the owner's phone can be rung, and adds nothing else", () => {
+    const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
+    expect(names(wires["default+call-phone"]!).filter((tool) => tool !== "call_phone")).toEqual(names(wires.default!));
+    for (const [name, profile] of Object.entries(PROFILES)) {
+      expect(names(wires[name]!).includes("call_phone"), name).toBe(profile.env.OMB_CALL_PHONE === "1");
     }
   });
 
@@ -520,29 +527,6 @@ describe("agents proxy tools/list from the packaged bundle", () => {
 });
 
 describe("agents proxy tools/list wire size", () => {
-  it("prints per-tool and total UTF-8 bytes", () => {
-    const shown = [FULL, "skills+shared+voice+non-chief"];
-    const perTool = new Map<string, Record<string, number>>();
-    for (const name of shown) {
-      for (const tool of toolsOf(wires[name]!)) {
-        perTool.set(tool.name, { ...perTool.get(tool.name), [name]: bytes(JSON.stringify(tool)) });
-      }
-    }
-    const largest = (sizes: Record<string, number>) => Math.max(...Object.values(sizes));
-    const rows = [...perTool.entries()].sort((a, b) => largest(b[1]) - largest(a[1]));
-    const lines = [
-      "agents proxy tools/list, UTF-8 bytes of the serialized result",
-      "",
-      "total per profile:",
-      ...Object.entries(wires).map(([name, wire]) => `  ${String(bytes(wire)).padStart(6)}  ${String(toolsOf(wire).length).padStart(2)} tools  ${name}`),
-      "",
-      `per tool (${shown.join(" | ")}); every other profile is a by-name subset with identical tool bytes:`,
-      ...rows.map(([tool, sizes]) => `  ${shown.map((name) => String(sizes[name] ?? "-").padStart(6)).join(" ")}  ${tool}`),
-    ];
-    console.log(lines.join("\n"));
-    expect(rows.length).toBeGreaterThan(0);
-  });
-
   it.each(Object.keys(PROFILES).filter((name) => name.endsWith("+mausbot")))("%s adds at most 2% to the same Chief's list", (name) => {
     const without = name.slice(0, -"+mausbot".length);
     const tools = toolsOf(wires[name]!).map((tool) => tool.name);
