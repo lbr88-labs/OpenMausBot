@@ -5,6 +5,11 @@ const ROOT = new URL("../../", import.meta.url);
 
 const MINIMUM: Record<string, readonly [number, number, number]> = {
   tar: [8, 1, 9],
+  "better-auth": [1, 7, 16],
+  next: [16, 4, 5],
+  papaparse: [5, 7, 1],
+  undici: [7, 30, 1],
+  zod: [4, 6, 6],
   "cross-spawn": [7, 1, 2],
   dompurify: [3, 5, 1],
 };
@@ -28,7 +33,7 @@ function lockedVersions(): Map<string, Set<string>> {
     const [, name, version] = match;
     if (!name || !version) continue;
     const versions = found.get(name) ?? new Set<string>();
-    versions.add(version);
+    versions.add(version.split("(", 1)[0]!);
     found.set(name, versions);
   }
   return found;

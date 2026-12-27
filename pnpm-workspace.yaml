@@ -22,6 +22,8 @@ onlyBuiltDependencies:
 # Transitive packages whose parents still allow a release with a published advisory: mermaid allows an older dompurify,
 # ajv an older fast-uri, and PostCSS and Tailwind an older source-map-js. Force the patched releases.
 overrides:
+  "undici@7.29.0": 7.30.5
+  "@cloudflare/vitest-plugin>zod": 4.6.7
   # Mammoth and plist allow an @xmldom/xmldom inside GHSA-x4fp-j954-r2f4 (crafted end tags spin the parser).
   "@xmldom/xmldom": 0.8.15
   # DOMPurify 3.4.x lets a sanitized string turn back into a live template expression when it is reparsed
