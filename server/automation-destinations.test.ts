@@ -4,19 +4,19 @@ import { createAutomationDestinations, type AutomationDestinationDeps } from "./
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import type { Routine } from "./routines.ts";
 
-function world(writer: string, cloud = true, earlier: ReturnType<AutomationDestinationDeps["runs"]> = []) {
-  const tasks = new Map([["person-chat", { threadId: "person-chat", title: "Person" }], ["hook-chat", { threadId: "hook-chat", title: "Hook · Results" }]]);
+function world(writer: string, cloud = true, earlier: ReturnType<AutomationDestinationDeps["runs"]> = [], choice?: string) {
+  const tasks = new Map<string, { threadId: string; title: string; archivedAt?: number }>([["person-chat", { threadId: "person-chat", title: "Person" }], ["hook-chat", { threadId: "hook-chat", title: "Hook · Results" }], ["main", { threadId: "main", title: "Main" }], ["fallback", { threadId: "fallback", title: "Fallback" }]]);
   const opened: Array<[string, string]> = [];
   let made = 0;
   const store = {
-    bot: (id = "bot") => id === "bot" || id === "other" ? { id } : null,
+    bot: (id = "bot") => id === "bot" || id === "other" ? { id, mainThreadChoice: choice } : null,
     botByThread: (threadId: string) => tasks.has(threadId) || threadId === "main" || threadId === "later-main" || threadId === "other-main" ? { id: threadId === "other-main" ? "other" : "bot" } : null,
     createTask: (_botId: string, title: string, ...rest: unknown[]) => { const task = { threadId: `made-${++made}`, title }; tasks.set(task.threadId, task); (rest[6] as ((made: { threadId: string }) => void) | undefined)?.(task); return task; },
     messagesFor: () => [],
     taskByThread: (_botId: string, threadId: string) => threadId === "main" ? { threadId: "main", title: "Main" } : threadId === "later-main" ? { threadId: "later-main", title: "Later" } : threadId === "other-main" ? { threadId: "other-main", title: "Other" } : tasks.get(threadId),
   } as unknown as AutomationDestinationDeps["store"];
   let main = "main";
-  const destinations = createAutomationDestinations({ store, mainThread: (botId) => botId === "other" ? "other-main" : main, runs: () => earlier,
+  const destinations = createAutomationDestinations({ store, mainThread: (botId) => botId === "other" ? "other-main" : (main === "main" && tasks.get("main")?.archivedAt !== undefined ? "fallback" : main), runs: () => earlier,
     cloud: cloud ? { owner: "owner", opener: () => writer, reportFromOthers: () => false, opened: (threadId, person) => { opened.push([threadId, person]); } } : null });
   return { destinations, opened, tasks, setMain: (threadId: string) => { main = threadId; } };
 }
@@ -58,6 +58,19 @@ describe("personal routine report destinations", () => {
     expect(w.destinations.canChooseDestination("bot", "results")).toBe(true);
     expect(w.destinations.canChooseDestination("bot", "other")).toBe(true);
     expect(w.destinations.canChooseDestination("bot", "other-main")).toBe(true);
+  });
+
+  it("follows the live main chat even when a last report is remembered", () => {
+    const remembered = { ...automatic, lastReportedThreadId: "person-chat" };
+    const { destinations } = world("owner", false, [{ routineId: "r", botId: "bot", report: { state: "posted", threadId: "person-chat", messageId: "message" } }], "main");
+    expect(destinations.routine(remembered, false)).toEqual({ threadId: "main", main: true });
+    expect(destinations.routine(automatic, false)).toEqual({ threadId: "main", main: true });
+  });
+
+  it("falls back to the live main chat after that chat is archived", () => {
+    const { destinations, tasks } = world("owner", false);
+    Object.assign(tasks.get("main")!, { archivedAt: 5 });
+    expect(destinations.routine(automatic, false)).toEqual({ threadId: "fallback", main: true });
   });
 });
 

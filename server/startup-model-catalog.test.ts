@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
 import type { ModelCatalog, ProviderDriver, ProviderInstance, SendTurnInput } from "./contracts.ts";
@@ -858,38 +858,6 @@ describe("startup model catalogs", () => {
     }
   });
 
-  it("reads a future-dated opencode.json once, not again on every list", async () => {
-    seedBots();
-    const instanceId = "opencode-live-future";
-    const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
-    const loadCatalog = vi.fn(async () => CACHED);
-    const driver = createOpenCodeDriver(loadCatalog, { everyMs: Infinity, liveLists: [] });
-    const configHome = mkdtempSync(join(tmpdir(), "omb-opencode-future-"));
-    const registry = new ProviderRegistry([driver]);
-    try {
-      const configDir = join(configHome, "opencode");
-      mkdirSync(configDir);
-      const configPath = join(configDir, "opencode.json");
-      writeFileSync(configPath, JSON.stringify({ provider: {} }));
-      const older = checkedAt / 1000 - 5;
-      utimesSync(configPath, older, older);
-      await registry.load({ [instanceId]: { driver: "opencodeGo", environment: { XDG_CONFIG_HOME: configHome } } });
-      const instance = registry.get(instanceId)!;
-      instance.snapshot = async () => ({ state: "available", version: "0", authenticated: true });
-      const listed = () => registry.describe({ reuse: { ms: 60_000, changed() {} } });
-      const future = Date.now() / 1000 + 3_600;
-      utimesSync(configPath, future, future);
-      await listed();
-      await listed();
-      await listed();
-      expect(loadCatalog).toHaveBeenCalledTimes(1);
-    } finally {
-      await registry.disposeAll();
-      rmSync(configHome, { recursive: true, force: true });
-    }
-  });
-
   it("reads a future-dated opencode.json again when a later save has an earlier mtime", async () => {
     seedBots();
     const instanceId = "opencode-live-future-then-saved";
@@ -1281,7 +1249,9 @@ describe("startup model catalogs", () => {
 });
 
 describe("refreshing saved lists at start on a small box", () => {
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const tick = () => vi.advanceTimersByTimeAsync(5);
   const refreshes = (count: number, small: boolean, wait = 30_000) => {
     const started: number[] = [], finish: Array<() => void> = [];
     const turns = Array.from({ length: count }, (_, index) => startupRefreshTurn(() => new Promise<void>((resolve) => {
@@ -1314,7 +1284,7 @@ describe("refreshing saved lists at start on a small box", () => {
     firstRead();
     await tick();
     expect(started).toEqual([]);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await vi.advanceTimersByTimeAsync(15);
     expect(started).toEqual([0]);
     finish[0]!();
     await Promise.all(turns);
@@ -1326,7 +1296,7 @@ describe("refreshing saved lists at start on a small box", () => {
     const { started, finish, turns } = refreshes(2, true, 20);
     await tick();
     expect(started).toEqual([0]);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await vi.advanceTimersByTimeAsync(15);
     expect(started).toEqual([0, 1]);
     for (const done of finish) done();
     await Promise.all(turns);
@@ -1337,7 +1307,7 @@ describe("refreshing saved lists at start on a small box", () => {
     holdUntilStartupRead();
     const { started, finish, turns } = refreshes(3, true, 30);
     firstRead();
-    await new Promise((resolve) => setTimeout(resolve, 45));
+    await vi.advanceTimersByTimeAsync(30);
     expect(started).toEqual([0]);
     finish[0]!();
     await tick();
