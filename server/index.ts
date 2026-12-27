@@ -12683,7 +12683,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       // Notes from a room fewer people can see than this bot would carry its words to everyone who can see the bot.
       const memoryThread = internalCapability.threadId, memoryLayer = () => teamHost.layer(internalSender.id, memoryThread);
       if (await dispatchRoutes([createInternalMemoryRoutes({ readBody: readInternalBody, memoryEnabled: builtInMemoryOn(internalSender, internalCapability.threadId), outsideStaysHere: OUTSIDE_STAYS_HERE,
-        cloudPersonalOwnTurnRefusal: () => CLOUD_PERSONAL && cloudHomeOwnTurnRefusal(cloudLendingTurn(internalCapability)) !== null, cloudGuestDriven: () => cloudGuestDriven(memoryThread),
+        cloudPersonalOwnTurnRefusal: () => CLOUD_PERSONAL && cloudHomeOwnTurnRefusal(cloudLendingTurn(internalCapability)) !== null && !phones.ownerAfterPeer(internalCapability), cloudGuestDriven: () => cloudGuestDriven(memoryThread),
         submitOutsideMemory: (body) => outsideWrites.submitMemory(internalSender, memoryThread, body as { action?: unknown; text?: unknown; oldText?: unknown; until?: unknown }),
         roomCanFeedBot: () => { const room = store.groupByThread(memoryThread); return !room || roomFeedsBot(room, internalSender); },
         ownersWrite: <T,>(write: () => T) => lendingMemory ? lendingMemory.trustedWriteLater(internalSender.id, write) : write(),

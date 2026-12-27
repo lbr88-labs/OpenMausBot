@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { ownersLine, ownWindowLine, ownWindowSendStarting } from "./own-window-sends.ts";
+import { ownerPressLine, ownerPressStarting, ownersLine, ownWindowLine, ownWindowSendStarting } from "./own-window-sends.ts";
 
 describe("lines the desktop app's own window sent", () => {
   it("knows a noted line by its thread, send and words, and nothing else", () => {
@@ -63,5 +63,14 @@ describe("lines the desktop app's own window sent", () => {
     ownWindowSendStarting(threadId, sendId, text)(true);
     for (let i = 0; i < 600; i += 1) ownWindowSendStarting(threadId, randomUUID(), text, "companion")(true);
     expect(ownWindowLine(threadId, { role: "user", sendId, text })).toBe(true);
+  });
+
+  it("notes a widget press apart from the window's other powers", () => {
+    const threadId = randomUUID(), sendId = randomUUID(), text = "Save as written for all bots";
+    const line = { role: "user", sendId, text };
+    ownerPressStarting(threadId, sendId, text)(true);
+    expect(ownerPressLine(threadId, line)).toBe(true);
+    expect(ownWindowLine(threadId, line)).toBe(false);
+    expect(ownersLine(threadId, line)).toBe(false);
   });
 });

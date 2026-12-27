@@ -114,13 +114,19 @@ describe("what a turn hears when it can't use the lent Mac (server/host/cloud-le
     expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
     expect(host.cloudLendingRefusalNotice(turn)).toBe("A webhook or a routine you didn't write posted in this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
   });
-  it("his own line in a conversation a bot opened is refused, and told so; the same judge keeps it out of what feeds memory", () => {
+  it("his own line in a conversation a bot opened may use the Mac; the view still reads only a conversation he opened", () => {
     const { host } = lending({ openedBy: { botId: "b2", name: "CoS", kind: "work", at: 1 } });
     expect(host.cloudBotOpened("t1")).toBe(true);
-    expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
-    expect(host.cloudLendingRefusalNotice(turn)).toBe("A bot opened this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
+    expect(host.cloudLendingRefusal(turn)).toBeNull();
     expect(host.cloudLendingView(turn)).toBe(false);
     expect(lending().host.cloudBotOpened("t1")).toBe(false);
+  });
+  it("his later line after a webhook posted may use the Mac; a webhook after that line shuts it again", () => {
+    const later = { id: "m2", role: "user", sender: { id: OWNER } };
+    const after = lending({ lines: [own, webhookPost, later], request: { messageId: "m2", generations: new Set(["g1"]) } }).host;
+    expect(after.cloudLendingRefusal(turn)).toBeNull();
+    const again = lending({ lines: [own, webhookPost, later, { id: "w2", role: "bot", webhookPost: true }], request: { messageId: "m2", generations: new Set(["g1"]) } }).host;
+    expect(again.cloudLendingRefusal(turn)).toBe("someone-else");
   });
   it("another person's line still says so", () => {
     const { host } = lending({ lines: [own, { id: "m2", role: "user", sender: { id: "p_other", name: "Other" } }, webhookPost] });
@@ -179,19 +185,19 @@ describe("a card lifts a lock only for the owner's own line (server/host/cloud-l
     expect(host.cloudLendingRefusalForBot(turn)).toContain("Only the person can change this");
     expect(raised).toEqual([]);
   });
-  it("his own line in a conversation a bot opened raises one for that, and he's told about the card", () => {
+  it("his own line in a conversation a bot opened needs no card; a later webhook still shuts it", () => {
     const { host, raised } = withLifts([own], { botOpened: true });
-    expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
-    expect(host.cloudLendingRefusalNotice(turn)).toBe("A bot opened this conversation, so it can't use your Mac until you allow it on the card in this chat.");
+    expect(host.cloudLendingRefusal(turn)).toBeNull();
     host.cloudLendingRefusalForBot(turn);
-    expect(raised).toEqual([{ botId: "b1", threadId: "t1", requestMessageId: "m1", memoryChanged: false, outside: true, botOpened: true }]);
+    expect(raised).toEqual([]);
+    expect(withLifts([own, webhookPost], { botOpened: true }).host.cloudLendingRefusal(turn)).toBe("someone-else");
   });
   it("once he allowed it, the same judge lets that line through, until a bot hands in more work or a webhook posts", () => {
     const allowed = { id: "c1", role: "bot", card: { requestId: "q1", answered: "allow", answeredBy: { kind: "session", person: OWNER } } };
     expect(withLifts([own, allowed], { botOpened: true, allowedAt: 1 }).host.cloudLendingRefusal(turn)).toBeNull();
     expect(withLifts([own, allowed], { botOpened: true, allowedAt: 1 }).host.cloudLendingView(turn)).toBe(true);
-    expect(withLifts([own, allowed], { botOpened: true }).host.cloudLendingRefusal(turn)).toBe("someone-else");
-    expect(withLifts([own, allowed], { botOpened: true, allowedAt: 1, handed: true }).host.cloudLendingRefusal(turn)).toBe("someone-else");
+    expect(withLifts([own, allowed], { botOpened: true }).host.cloudLendingRefusal(turn)).toBeNull();
+    expect(withLifts([own, allowed], { botOpened: true, allowedAt: 1, handed: true }).host.cloudLendingRefusal(turn)).toBeNull();
     expect(withLifts([own, allowed, webhookPost], { botOpened: true, allowedAt: 1 }).host.cloudLendingRefusal(turn)).toBe("someone-else");
   });
   it("a conversation a bot opened that another person wrote in, or a line a bot handed into it, raises none", () => {
@@ -216,7 +222,7 @@ describe("a card lifts a lock only for the owner's own line (server/host/cloud-l
   it("what he allowed lets the same judge through; a post after that, or anyone else's answer, shuts it again", () => {
     const allowed = { id: "c1", role: "bot", card: { requestId: "q1", answered: "allow", answeredBy: { kind: "session", person: OWNER } } };
     expect(withLifts([webhookPost, own, allowed], { allowedAt: 2 }).host.cloudLendingRefusal(turn)).toBeNull();
-    expect(withLifts([webhookPost, own, allowed]).host.cloudLendingRefusal(turn)).toBe("someone-else");
+    expect(withLifts([webhookPost, own, allowed]).host.cloudLendingRefusal(turn)).toBeNull();
     expect(withLifts([webhookPost, own, allowed, webhookPost], { allowedAt: 2 }).host.cloudLendingRefusal(turn)).toBe("someone-else");
     const notHis = { id: "c1", role: "bot", card: { requestId: "q1", answered: "allow", answeredBy: { kind: "session", person: "p_other" } } };
     expect(withLifts([webhookPost, own, notHis], { allowedAt: 2 }).host.cloudLendingRefusal(turn)).toBe("someone-else");

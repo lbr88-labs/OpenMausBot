@@ -53,6 +53,10 @@ would. Nothing touches live app data.
   is in no tool result, message or decision row.
 - **Not the owner's turn.** A webhook's run can `get` a setting, but its `set`
   is refused and the setting stays as it was.
+- **Owner speaking after a post.** After a bot, routine or webhook posted in the
+  owner's 1:1 chat, the owner's next message or widget click can `set` any
+  setting a bot may change, including `bots.everyBotRules` and `engines`. A
+  webhook's own run, a group chat, and a shared server stay refused.
 
 ## Limits
 

@@ -179,19 +179,23 @@ describe("reads", () => {
     expect(saved).toEqual([]);
   });
 
-  it("allows only ordinary settings writes after a verified owner returns from a teammate report", async () => {
+  it("allows every settable setting after a verified owner speaks in a chat a bot, routine or webhook posted in", async () => {
     const returned = { owner: false, ownerRefusal: "someone-else" as const, afterPeer: true };
     const { host, turn, set, saved, credentialCards, engineCalls } = fixture(returned);
-    expect((await set("engines", JSON.stringify({ kind: "ollama", url: "http://127.0.0.1:11434" }))).status).toBe(403);
-    expect(engineCalls).toEqual([]);
+    expect((await set("engines", JSON.stringify({ kind: "ollama", url: "http://127.0.0.1:11434" }))).status).toBe(200);
+    expect(engineCalls).toEqual([{ add: "openai-compat", body: { displayName: "Ollama", url: "http://127.0.0.1:11434", key: "ollama", catalog: "ollama" } }]);
     expect((await set("general.language", "de")).status).toBe(200);
-    expect(saved).toEqual([{ language: "de" }]);
-    expect((await set("keys.openaiApiKey")).status).toBe(403);
-    expect(credentialCards).toEqual([]);
-    expect((await host.handle({ action: "show_card", card: "ai-sign-in" }, turn)).status).toBe(403);
-    for (const options of [{ guest: true }, { automated: true }, { group: true }, { afterPeer: false }, { ownerRefusal: "memory-changed" as const }]) {
+    expect((await set("bots.everyBotRules", "Be brief.")).status).toBe(200);
+    expect((await set("profile.aboutMe", "Prefers short answers.")).status).toBe(200);
+    expect(saved).toEqual(expect.arrayContaining([{ language: "de" }, { everyBotRules: "Be brief." }, { profile: { aboutMe: "Prefers short answers." } }]));
+    expect((await set("keys.openaiApiKey")).status).toBe(200);
+    expect(credentialCards).toEqual([expect.objectContaining({ credentialId: expect.any(String) })]);
+    expect((await host.handle({ action: "show_card", card: "ai-sign-in" }, turn)).status).toBe(200);
+    expect((await host.handle({ action: "get", id: "bots.everyBotRules" }, turn)).body.text).toContain("Be brief.");
+    expect((await set("vault.logins")).status).toBe(403);
+    for (const options of [{ guest: true }, { automated: true }, { group: true }, { afterPeer: false }, { ownerRefusal: "memory-changed" as const }, { ownerRefusal: "shared" as const }, { ownerRefusal: "not-owner" as const }]) {
       const denied = fixture({ ...returned, ...options });
-      expect((await denied.set("general.language", "de")).status).toBe(403);
+      expect((await denied.set("bots.everyBotRules", "Nope.")).status).toBe(403);
       expect(denied.saved).toEqual([]);
     }
   });
@@ -214,8 +218,8 @@ describe("reads", () => {
     expect(await said({ owner: false, ownerRefusal: "service" })).toContain("set up as a shared or hosted server");
     expect(await said({ guest: true })).toContain("A guest writes in this conversation");
     const someoneElse = await said({ owner: false, ownerRefusal: "someone-else" });
-    expect(someoneElse).toContain("asking again here won't work");
-    expect(someoneElse).toContain("a new conversation with this bot that only they write in");
+    expect(someoneElse).toContain("The person can ask again here themselves");
+    expect(someoneElse).not.toContain("asking again here won't work");
     expect(await said({ owner: false, ownerRefusal: "not-owner" })).toContain("started by someone other than the owner");
     expect(await said({ owner: false, ownerRefusal: "memory-changed" })).toContain("tap Mark reviewed");
     expect(await said({ owner: false, ownerRefusal: "unproven" })).toContain("can't be tied to a message the owner sent here");

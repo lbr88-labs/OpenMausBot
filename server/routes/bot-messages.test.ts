@@ -21,7 +21,7 @@ import { acceptedSendMatch, directSendKey, sendFingerprint, SendSequencer } from
 import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteeredMessage, queuedSteerSnapshot, queueSteeredMessage, STEER_HOLD_MS } from "../steer-queue.ts";
 import { Store, type Message } from "../store.ts";
 import { sendingSession } from "../sending-sessions.ts";
-import { ownersLine, ownWindowLine, settingsSessionLine } from "../own-window-sends.ts";
+import { ownerPressLine, ownersLine, ownWindowLine, settingsSessionLine } from "../own-window-sends.ts";
 import { typedWords } from "../typed-sends.ts";
 import { USER_ERROR } from "../user-errors.ts";
 import { BROWSER_PAGE_SOURCE, BROWSER_TAB_SOURCE } from "../browser-page.ts";
@@ -1353,6 +1353,7 @@ describe("POST /api/bots/:id/messages from the desktop app's own window", () => 
     const pressed = await post({ threadId, sendId: SEND, text: words, widgetAction: { messageId: show("routineForm"), ref: "confirm", values: { days: "mon,tue,wed,thu,fri,sat,sun", report: "discord:releases" } } });
     expect(pressed.status, JSON.stringify(pressed.body)).toBe(202);
     expect(ownWindowLine(threadId, pressed.body.message)).toBe(false);
+    expect(ownerPressLine(threadId, pressed.body.message)).toBe(true);
     store.patchBot(bot.id, { approvalMode: "ask", autoApprove: false });
     const relayed = await post({ threadId, sendId: OTHER_SEND, text: words, expectedActiveLeafId: store.activeLeaf(threadId), expectedApprovalMode: "ask" }, "/guarded");
     expect(relayed.status, JSON.stringify(relayed.body)).toBe(202);
