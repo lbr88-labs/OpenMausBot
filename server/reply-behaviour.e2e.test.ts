@@ -58,7 +58,7 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
     await api("/api/config", "PUT", { memory: { captureQuietMs: 1_000 } });
     const { bot } = await cli("new-bot", "--name", "Memo");
 
-    // Every bot is told how to talk: the preview and a real turn's prompt both carry it, with the memory habits.
+    // A turn with publish_page is told how publishing works; the preview and a real turn's prompt both carry it.
     const preview = await api<{ sections: Array<{ id: string; text: string }> }>(`/api/bots/${bot.id}/system-prompt`);
     expect(preview.sections.find((section) => section.id === "reply-habits")?.text).toBe(replyHabitsPrompt(true));
 

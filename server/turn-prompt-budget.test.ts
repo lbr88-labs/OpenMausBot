@@ -67,11 +67,7 @@ async function measured(): Promise<Record<string, number>> {
  * stable half "memory-rules" too (with its own paths), both moved out of the volatile note: 8,895 before the move and the
  * rewording (when the two rode the note, about 3,800 more bytes per conversation), 8,391 + 2,048 after. */
 const PROMPT_BUDGET_BASELINE: Record<string, number> = {
-  // +278 on purpose: say what you will deliver, publish what others will open (only with publish_page), own an undone look-up.
-  // +137 on purpose: a learned skill's format for a task (its next steps, owners, due dates) wins over "stop when done".
-  // +281 on purpose: keep replies short and scannable (a few lines, under about 120 words; no restated question, bullets for points or steps, tables only to compare).
-  // +281 on purpose: finish every step or test they listed before replying; the length guide is for that one report.
-  "reply-habits": 2958,
+  "reply-habits": 94,
   "tool-bridge": 593,
   "sign-in": 2333,
   // +491 on purpose: keep coordinating after a hand-off, save memory only when asked, and use helper threads for own multi-step work.
@@ -86,18 +82,18 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
   "routine": 2932,
   "profile": 931,
-  "team-memory": 286,
+  "team-memory": 315,
   // Both sandbox kinds carry +130 bytes on purpose: the person's own files (C:\Users\…, /Users/…, Desktop) are reached only on This computer.
   "computer:vm-private": 5347,
   "computer:vm-shared": 5342,
   "computer:box": 3816,
   "computer:vps": 4460,
   "computer:local": 4769,
-  "claude:direct-chat": 9458,
-  "claude:setup-chat": 11854,
+  "claude:direct-chat": 6648,
+  "claude:setup-chat": 9044,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 9458,
-  "codex:setup-chat": 11854,
+  "codex:direct-chat": 6648,
+  "codex:setup-chat": 9044,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };

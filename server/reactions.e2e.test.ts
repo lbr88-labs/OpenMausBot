@@ -61,8 +61,9 @@ it("answers a bot's yes-or-no question with a 👍, and the bot goes on by itsel
       ["bot", "Sent it to Sam."],
     ]);
     expect(prompts()).toHaveLength(2);
-    expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).systemPrompt).toContain(
-      "A plain yes or no needs no widget: ask in one short sentence; a word or 👍 on your message comes back as their reply, and a 👎 reaches you as a note with their next message.");
+    const systemPrompt = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).systemPrompt as string;
+    expect(systemPrompt).not.toContain("A plain yes or no needs no widget");
+    expect(systemPrompt).toContain("A word or 👍 on your message comes back as their reply, and a 👎 reaches you as a note with their next message.");
     const reactionPrompt = prompts()[1]!;
     evidence.push({ reactionPrompt });
     expect(reactionPrompt).toContain("The current message is the person's reaction: they reacted 👍 to your earlier message instead of typing a reply.");
