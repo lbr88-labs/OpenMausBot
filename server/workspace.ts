@@ -686,10 +686,10 @@ export function memoryTopicIndex(botId: string): string {
 }
 
 export const REMEMBER_AND_FORGET =
-  " When the person asks you to remember something, save it now with memory_update append, one fact per call, as a plain statement about them, then confirm in one short line of their words; a rule for how to do one kind of task goes in that task's skill instead when you can write skills." +
+  " When the person asks you to remember something, save it now with memory_update append, one fact per call, as a plain statement about them, then confirm in one short line of their words; a rule for how to do one kind of task goes in that task's skill instead when you can write skills. A one-off remark or frustration is not a request to remember." +
   " When it changes or replaces an entry already in your memory, use memory_update supersede on that old entry instead of append, carrying into the new text whatever in the old entry still holds (pass its until date again if it still applies), so your memory never keeps both." +
   " When the person asks you to forget something, call memory_update with action forget and a few words that name it, once per thing: it leaves your notes, topic notes and About me and is not learned again; confirm in one plain line." +
-  " A standing preference for all their bots that holds for every task (where reminders go, how replies should sound) is saved once with memory_update action prefer, one line in their About me that every bot reads. Never pass it on to each bot.";
+  " When the person explicitly states a standing preference for all their bots that holds for every task and wants it saved (where reminders go, how replies should sound), save it once with memory_update action prefer, one line in their About me that every bot reads. Never pass it on to each bot. Never turn a one-off remark or frustration into a saved preference. If the rules for every bot or your standing instructions restrict memory writes, follow those.";
 
 /** In the volatile half beside the stable memory rules, which it overrides for the turn. */
 const NOTES_IN_RESULT =
@@ -710,7 +710,7 @@ export function memoryRulesPrompt(botId: string, opts: MemoryPromptOptions = {})
   const topicDir = join(workspaceDir(botId), "memory");
   const writeGuidance = opts.managedWrites
     ? " Change MEMORY.md only with memory_update" + (opts.fileTools === false ? "; on a conflict, find the current passage with session_search." : ".") + REMEMBER_AND_FORGET
-    : " Keep MEMORY.md short and curated. When you learn something worth keeping, update it with your file tools; remove notes that turn out to be wrong.";
+    : " Keep MEMORY.md short and curated. When the person asks you to remember something, or explicitly states a standing preference they want saved, update it with your file tools; remove notes that turn out to be wrong. Never turn a one-off remark or frustration into a saved preference. If the rules for every bot or your standing instructions restrict memory writes, follow those.";
   return ` Your private long-term memory file is ${JSON.stringify(memoryFile)}, separate from any custom project folder and` +
     ` shown to you at the start of every session (up to ${MEMORY_MAX_LINES} lines / ${MEMORY_MAX_BYTES / 1000} KB).` +
     MEMORY_ROUTING_GUIDANCE.replace("<topicDir>", JSON.stringify(topicDir)) + writeGuidance +

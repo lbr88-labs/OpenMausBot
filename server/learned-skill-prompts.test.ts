@@ -29,7 +29,7 @@ describe("a lasting rule for how to do a kind of task", () => {
     expect(MEMORY_ROUTING_GUIDANCE).toContain("MEMORY.md is for facts that hold in every session (who the person is, preferences that apply to every task, standing decisions)");
     expect(MEMORY_ROUTING_GUIDANCE).toContain("How to do one kind of task (its format, order, required fields or steps, and corrections of that output) belongs in that task's skill when you can write skills, never also here; without skill tools, in a memory/<topic>.md file.");
     expect(REMEMBER_AND_FORGET).toContain("a rule for how to do one kind of task goes in that task's skill instead when you can write skills.");
-    expect(REMEMBER_AND_FORGET).toContain("A standing preference for all their bots that holds for every task (where reminders go, how replies should sound)");
+    expect(REMEMBER_AND_FORGET).toContain("a standing preference for all their bots that holds for every task and wants it saved (where reminders go, how replies should sound)");
     expect(description("memory_update")).toContain("How to do one kind of task (format, order, steps) goes in its skill, not here.");
   });
 

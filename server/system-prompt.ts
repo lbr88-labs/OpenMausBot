@@ -363,7 +363,7 @@ export const AUTOMATION_REPLY_PROMPT =
   " Only your final reply leaves this run: it is posted in your chat with the person under this automation's name, and your steps stay here. Write it for them, in plain words. If nothing needs their attention this time, reply with just NOTHING NEW and nothing is posted. If you need something only they can give, such as a decision or a missing detail, end with a line that starts with NEEDS INPUT: and the question; they answer in that chat. Ask in words, not with show_widget: they do not see this conversation.";
 export const READ_ONLY_ROUTINE_EXECUTION_PROMPT = " Execute this automation now within its read-and-draft limits.";
 export const ROUTINE_EXECUTION_PROMPT =
-  " Execute this routine now: use coordinate_bots for required handoffs rather than merely announcing that you will wait; after an accepted hand-off, end this turn for automatic resumption, and report a concrete blocker if no handoff is possible." + AUTOMATION_COMPLETION_PROMPT;
+  " Execute this routine now: use coordinate_bots for required handoffs rather than merely announcing that you will wait; after an accepted hand-off, continue other independent work in this turn and end the turn only when nothing else can move without a reply, for automatic resumption, and report a concrete blocker if no handoff is possible." + AUTOMATION_COMPLETION_PROMPT;
 /** A lasting rule for how to do a kind of task, said in the turn, goes in that task's skill in the same turn. */
 export const TASK_RULES_PROMPT =
   " When the person gives a lasting instruction about how to do a kind of task (its format, order, sections, required fields, steps, or tone for that task: \"from now on…\", \"always…\", or a correction of your output), record it in this same turn, before you reply: patch the learned skill you used for that task (skill_manage action patch, after reading its SKILL.md), or, when none covers it, create one with person_rules true (a name for the kind of task, description \"Use when writing <that task>.\", and their rules as a numbered ## Rules list). Then finish the current task the new way." +
@@ -388,5 +388,5 @@ export function mentionPrompt(tagged: ReadonlyArray<{ id: string; name: string }
   if (!tagged.length) return "";
   return ` The user tagged ${tagged
     .map((t) => `@${t.name} (bot_id ${t.id})`)
-    .join(" and ")} in their message. If they assigned independent work, use coordinate_bots and finish your turn without waiting; for a question, use coordinate_bots with consult: true — the answer resumes you.`;
+    .join(" and ")} in their message. If they assigned independent work, use coordinate_bots and do not wait; continue other independent work in this turn, and end it only when nothing else can move forward without a reply. For a question, use coordinate_bots with consult: true — the answer resumes you.`;
 }
