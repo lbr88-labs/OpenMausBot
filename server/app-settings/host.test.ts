@@ -1131,3 +1131,16 @@ describe("the server's teammateSkills and maxTurnToolCalls", () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe("the server's threads.maxOpenedPerTurn", () => {
+  it("reads 50 by default, saves a custom cap, and takes only 1 to 200", async () => {
+    const { host, set, saved, cfg, turn } = fixture();
+    expect(JSON.parse(String((await host.handle({ action: "get", id: "threads.maxOpenedPerTurn" }, turn)).body.text))).toMatchObject({ value: "50" });
+    expect((await set("threads.maxOpenedPerTurn", 12)).status).toBe(200);
+    expect(saved.at(-1)).toEqual({ threads: { maxOpenedPerTurn: 12 } });
+    expect(cfg.threads?.maxOpenedPerTurn).toBe(12);
+    expect((await set("threads.maxOpenedPerTurn", null)).status).toBe(200);
+    expect(saved.at(-1)).toEqual({ threads: { maxOpenedPerTurn: null } });
+    for (const value of [0, 201, 1.5, "lots"]) expect((await set("threads.maxOpenedPerTurn", value)).status).toBe(400);
+  });
+});
