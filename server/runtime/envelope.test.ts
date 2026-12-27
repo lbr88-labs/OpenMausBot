@@ -47,13 +47,13 @@ describe("composeEnvelope: assignment with person lineage", () => {
   it("asks a decision with set answers with the engine's question tool, the choices its own in the person's language, and keeps NEEDS INPUT for the rest", () => {
     const asks = composeEnvelope(base, { ...names, askTool: "ask_user" });
     expect(asks).toContain("If something genuinely needs Milind (a credential, a decision only they can make, a step their request does not cover): "
-      + "when the answer is one of a few set choices (yes or no, or \"only this / also that / no\"), ask it with ask_user, not show_widget, "
+      + "when the answer is one of a few set choices (yes or no, or \"only this / also that / no\"), ask it with ask_user or show_widget, "
       + "and write each choice yourself as a short answer in Milind's language; their pick comes back to you and you carry on. "
       + "For any other question, end your reply with `NEEDS INPUT:` and the exact question.");
     expect(composeEnvelope(assignment({ origin: { kind: "outside", source: "webhook" } }), { ...names, askTool: "request_user_input" }))
       .toContain("a step with consequences nobody authorised): when the answer is one of a few set choices");
     expect(composeEnvelope(assignment({ origin: { kind: "outside", source: "webhook" } }), { ...names, askTool: "request_user_input" }))
-      .toContain("ask it with request_user_input, not show_widget");
+      .toContain("ask it with request_user_input or show_widget");
     expect(composeEnvelope(assignment({ mode: "consult" }), { ...names, askTool: "ask_user" })).not.toContain("ask_user");
   });
 
@@ -470,7 +470,7 @@ describe("composeEnvelope at Full access: nothing a bot can settle waits on the 
   });
 
   it("keeps the ask line below Full access", () => {
-    expect(composeEnvelope(assignment({ level: "auto" }), { ...names, askTool: "mcp__ogb__ask_user" })).toContain("ask it with mcp__ogb__ask_user, not show_widget");
+    expect(composeEnvelope(assignment({ level: "auto" }), { ...names, askTool: "mcp__ogb__ask_user" })).toContain("ask it with mcp__ogb__ask_user or show_widget");
   });
 
   it("names who answered: the person, a bot that passed an answer on, or nobody when the default stands", () => {

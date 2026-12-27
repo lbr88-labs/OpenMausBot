@@ -356,6 +356,8 @@ describe("peerRosterSystemPrompt", () => {
     expect(prompt).not.toMatch(/allowed peer|team membership|under Permissions/i);
     expect(prompt).toContain("coordinate_bots with a teammate's bot id");
     expect(prompt).toContain("consult: true");
+    expect(prompt).toContain("Send a self-contained brief; results resume you, so do not poll or wait.");
+    expect(prompt).not.toContain("Send a self-contained brief and end your turn");
     expect(prompt).not.toMatch(/\b(delegate_bot|ask_bot|send_to_bot|check_delegation|wait_delegation)\b/);
     expect(prompt).toContain("peers, not staff");
     expect(prompt).not.toContain("create_bot");

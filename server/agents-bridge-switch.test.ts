@@ -820,7 +820,7 @@ describe("the prompt of a bridged turn", () => {
   const bridged = { env: { OMB_AGENTS_TOOL_BRIDGE: "1", OMB_BOT_ID: "bot-1" } };
 
   it("is unchanged, to the byte, without the bridge", () => {
-    // With the agents tools mounted the reply habits also say how to publish; nothing else differs.
+    // With the agents tools mounted the prompt also names publish_page; nothing else differs.
     expect(buildSystemPrompt("You are Kiwi.", "Be brief.", parts, undefined)).toEqual(buildSystemPrompt("You are Kiwi.", "Be brief.", parts));
     const plain = buildSystemPrompt("You are Kiwi.", "Be brief.", parts, { env: {} });
     expect(buildSystemPrompt("You are Kiwi.", "Be brief.", parts, { env: { OMB_AGENTS_TOOL_BRIDGE: "0" } })).toEqual(plain);
