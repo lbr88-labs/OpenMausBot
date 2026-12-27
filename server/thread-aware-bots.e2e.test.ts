@@ -189,7 +189,7 @@ beforeAll(async () => {
   writeFileSync(join(data, "config.json"), JSON.stringify({
     // These tests compare whole conversations; a setup card refreshing after a rename would change under them.
     features: { smartSetupChoices: false },
-    threads: { maxConcurrentPerBot: 2 },
+    threads: { maxConcurrentPerBot: 2, maxOpenedPerTurn: 5 },
     instances: {
       gated: {
         driver: "claudeAgent",
@@ -328,6 +328,37 @@ describe("start_thread on yourself", () => {
       expect((await botState(bot.id)).tasks).toHaveLength(6);
       for (const task of (await botState(bot.id)).tasks) release(task.threadId);
       await expect.poll(async () => (await botState(bot.id))?.busy, { timeout: 15_000 }).toBe(false);
+    } finally {
+      await cleanup([bot.id]);
+    }
+  }, 60_000);
+
+  it("uses the default of 50 when the saved cap is cleared, and a custom cap when one is saved", async () => {
+    const bot = await createBot("Cora", "gated");
+    try {
+      expect((await api("PUT", "/api/config", { threads: { maxOpenedPerTurn: null } })).status).toBe(200);
+      expect((await api("GET", "/api/config")).body.threads.maxOpenedPerTurn).toBe(50);
+      const token = await heldTurn(bot, "Open separate checks.");
+      for (let index = 0; index < 6; index++) {
+        release(`default-${index}`);
+        const opened = await api("POST", "/api/internal/threads", { title: `Default ${index}`, message: "go" }, token);
+        expect(opened.status, `default open ${index}`).toBe(201);
+      }
+      for (const task of (await botState(bot.id)).tasks) release(task.threadId);
+      await expect.poll(async () => (await botState(bot.id))?.busy, { timeout: 15_000 }).toBe(false);
+
+      expect((await api("PUT", "/api/config", { threads: { maxOpenedPerTurn: 2 } })).status).toBe(200);
+      const capped = await heldTurn(bot, "Open two checks.");
+      for (let index = 0; index < 2; index++) {
+        release(`custom-${index}`);
+        expect((await api("POST", "/api/internal/threads", { title: `Custom ${index}`, message: "go" }, capped)).status).toBe(201);
+      }
+      const third = await api("POST", "/api/internal/threads", { title: "Custom 2", message: "go" }, capped);
+      expect(third.status).toBe(429);
+      expect(third.body.error).toContain("already opened 2 threads this turn");
+      for (const task of (await botState(bot.id)).tasks) release(task.threadId);
+      await expect.poll(async () => (await botState(bot.id))?.busy, { timeout: 15_000 }).toBe(false);
+      expect((await api("PUT", "/api/config", { threads: { maxOpenedPerTurn: 5 } })).status).toBe(200);
     } finally {
       await cleanup([bot.id]);
     }

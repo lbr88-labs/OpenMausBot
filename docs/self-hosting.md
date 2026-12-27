@@ -2045,6 +2045,22 @@ it (the bot's settings tool calls it `bots.maxTurnToolCalls`); there is no row
 for it in Settings. Engines that run their own agent (Claude Code, Codex, Pi,
 Muse Code and the ACP agents) keep their own limits, which this does not change.
 
+## Threads opened in one turn
+
+A bot may open at most 50 threads in one turn (`start_thread`, or
+`coordinate_bots` with `thread: "new"`). Set `threads.maxOpenedPerTurn` in
+`config.json` to change it, from 1 to 200:
+
+```json
+{ "threads": { "maxOpenedPerTurn": 20 } }
+```
+
+`OMB_MAX_THREADS_OPENED_PER_TURN` on the server process, a positive integer,
+wins over the saved value. The limit is read when a thread is opened, so a
+config change applies without a restart. The person can also ask a bot to
+change it (the bot's settings tool calls it `threads.maxOpenedPerTurn`); there
+is no row for it in Settings.
+
 ## Lead bots and teammates' skills
 
 A lead bot (Chief of Staff) can turn its teammates' skills on or off in one

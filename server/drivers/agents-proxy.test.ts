@@ -2957,7 +2957,7 @@ describe("tool bridge", () => {
     // per-turn limit on opened threads is the harness's to enforce and to
     // word, whichever way the call came.
     const original = threadResponse;
-    threadResponse = { error: "You have already opened 5 threads this turn, which is the limit. Do not retry." };
+    threadResponse = { error: "You have already opened 50 threads this turn, which is the limit. Do not retry." };
     try {
       const calls = threadCalls;
       const job = { title: "QA: PR #9", message: "Review pull request 9." };
@@ -2966,7 +2966,7 @@ describe("tool bridge", () => {
       const bridged = await use(chief, "start_thread", job);
       expect(threadCalls).toBe(calls + 2);
       expect(lastThreadBody).toEqual(directBody);
-      expect(refusalOf(bridged)).toContain("You have already opened 5 threads this turn");
+      expect(refusalOf(bridged)).toContain("You have already opened 50 threads this turn");
       expect(bridged.result).toEqual(direct.result);
     } finally { threadResponse = original; }
   });
