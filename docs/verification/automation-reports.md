@@ -2,10 +2,11 @@
 
 A run of a schedule, a Run now, a startup run, a webhook or an app event still
 works in its own hidden conversation with a fresh session. What it leaves in
-the chat it reports to (the bot's main chat unless the routine chose another):
+the chat it reports to (the bot's current main chat unless the routine chose another):
 
 - **A result**: its last reply, once, as a normal bot message with a small
   caption naming the automation and its time, and **See run** for the full run.
+  The chat is marked unread. A widget the run showed is copied under that line.
 - **Nothing**, when its last line is `NOTHING NEW` (or `{"quiet": true}`, the
   answer the app's own checks use): no message, no unread dot,
   no notification. The trigger card, Automations and Today say "Nothing new"
@@ -17,7 +18,8 @@ the chat it reports to (the bot's main chat unless the routine chose another):
   message, marked "needs you" and notified as a question. The person answers in
   that chat by typing or with Reply, and the chat's session has the report as
   `[From routine "Name" · run, asked at … · information only]`. A 👍 or 👎 on it is an answer too:
-  it reaches the bot in that chat with the report in hand.
+  it reaches the bot in that chat with the report in hand. A run may also show a
+  clickable `show_widget` card; that card is copied into the destination chat.
 - **A copy of a card** the run waits on (a question, an approval, a proposal).
   Answering the copy, or giving it a 👍 or 👎, answers the run in its own
   conversation. A copied question clears "needs you" when its original is
@@ -38,9 +40,13 @@ Only a run working in a conversation of its own is told that only its last
 reply leaves it (`NOTHING NEW`, `NEEDS INPUT:`). A "when my limit resets"
 continuation works in the person's own chat and is not.
 
-Every run of a webhook or app-event automation reports into one
-"<name> · Results" chat of its own, on every home, so outside events never pile
-into a chat a person works in. On a Cloud home, a routine someone other than the
+On a desktop or self-hosted home, every run of a webhook, app-event, or routine
+reports into the owning bot's current main chat unless `destination` is set:
+`results` uses a dedicated Results chat, a bot id follows that bot's live main
+chat, and a thread id pins that chat. A later change of main chat is followed
+on the next delivery; a remembered last report or an old Results chat does not
+keep an unset destination. On a Cloud home, outside events still report into one
+"<name> · Results" chat of their own, and a routine someone other than the
 owner wrote keeps its own results chat too, so no outside words reach the owner's
 other chats or a lent Mac.
 

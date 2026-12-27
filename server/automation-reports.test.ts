@@ -166,7 +166,7 @@ describe("automation reports", () => {
     const run = f.finished("Acme replied about the order.");
     f.store.patchTask(f.bot.id, f.main, { unread: false });
     f.reports.runSettled(run, `turn-${run.id}`);
-    expect(f.store.taskByThread(f.bot.id, f.main)?.unread, "a report that needs nothing from the person leaves the chat out of To review").toBe(false);
+    expect(f.store.taskByThread(f.bot.id, f.main)?.unread, "a delivered report marks the chat unread").toBe(true);
     expect(f.lines()).toEqual([expect.objectContaining({
       role: "bot", kind: "text", text: "Acme replied about the order.",
       automation: { routineId: "routine-Inbox brief", runId: run.id, name: "Inbox brief", trigger: "schedule", executionThreadId: run.threadId, scheduledFor: run.scheduledFor },
@@ -331,7 +331,7 @@ describe("automation reports", () => {
     f.reports.runSettled(quiet, `turn-${quiet.id}`);
     f.busy.delete(f.main);
     f.reports.flush();
-    expect(f.store.taskByThread(f.bot.id, f.main)?.unread).toBe(false);
+    expect(f.store.taskByThread(f.bot.id, f.main)?.unread).toBe(true);
   });
 
   it("still settles a held question after a restart when a later run had nothing new before it", () => {
@@ -511,7 +511,7 @@ describe("automation reports", () => {
     const ok = f.finished("Checked 14 emails.\nNOTHING NEW", "Inbox brief", { finishedAt });
     f.store.patchTask(f.bot.id, f.main, { unread: false });
     f.reports.runSettled(ok, `turn-${ok.id}`);
-    expect(f.store.taskByThread(f.bot.id, f.main)?.unread, "a recovered line needs nothing from the person").toBe(false);
+    expect(f.store.taskByThread(f.bot.id, f.main)?.unread, "a recovered line marks the chat unread").toBe(true);
     for (let i = 0; i < 3; i++) {
       const later = f.finished("NOTHING NEW");
       f.reports.runSettled(later, `turn-${later.id}`);
@@ -1059,8 +1059,10 @@ describe("automation reports", () => {
     const mismatched = f.lines()[3]!;
     f.store.patchMessage(f.main, mismatched.id, { card: { ...mismatched.card!, skillRequest: { ...mismatched.card!.skillRequest!, stagedId: "another" } } });
     const other = f.store.createBot({ name: "Other" });
+    const hidden = f.store.createTask(other.id, "Hidden run", false)!;
+    f.store.patchTask(other.id, hidden.threadId, { routineRunId: "other-run" });
     const first = f.lines()[0]!;
-    const foreign = f.store.appendMessage(other.threadId, { role: "bot", kind: "options", card: first.card, automation: first.automation });
+    const foreign = f.store.appendMessage(hidden.threadId, { role: "bot", kind: "options", card: first.card, automation: first.automation });
     f.runs.delete(run.id);
     if (when === "restart") f.offline();
     for (const original of originals) {
@@ -1077,7 +1079,7 @@ describe("automation reports", () => {
     expect(f.lines().map((message) => message.card?.answered)).toEqual(["allow", "deny", undefined, undefined]);
     expect(f.lines().map((message) => message.automation?.needsYou)).toEqual([undefined, undefined, true, true]);
     expect(f.lines()[1]?.card?.dismissed).toBe(true);
-    expect(f.store.messagesFor(other.threadId).find((row) => row.id === foreign.id)?.automation?.needsYou).toBe(true);
+    expect(f.store.messagesFor(hidden.threadId).find((row) => row.id === foreign.id)?.automation?.needsYou).toBe(true);
     expect(f.notified).toEqual([]);
   });
 
@@ -1337,7 +1339,7 @@ describe("automation reports", () => {
     expect(f.notifiedLines).toEqual([undefined]);
   });
 
-  it("sends the answer to a copied card only to a run of the same bot", () => {
+  it("sends the answer to a copied card back to the originating bot's run", () => {
     const f = fixture();
     const sam = f.store.createBot({ name: "Sam" });
     const samsRun = f.store.createTask(sam.id, "Sam's run", false)!.threadId;
@@ -1345,7 +1347,21 @@ describe("automation reports", () => {
       role: "bot", kind: "options", card: { title: "Q", subtitle: "Which?", options: [], requestId: "ask-9", requestType: "question" },
       automation: { routineId: "r", runId: "x", name: "Inbox brief", trigger: "schedule", executionThreadId: samsRun, scheduledFor: 0, needsYou: true },
     });
-    expect(f.reports.answeredIn(f.main, "ask-9")).toBe(f.main);
+    expect(f.reports.answeredIn(f.main, "ask-9")).toBe(samsRun);
+  });
+
+  it("delivers a run's report into another bot's open chat when that destination is set", () => {
+    const f = fixture();
+    const chief = f.store.createBot({ name: "MausBot" });
+    const run = f.finished("Lead from Ada needs a decision.", "Inbox brief", { resultsThreadId: chief.threadId });
+    f.store.patchTask(chief.id, chief.threadId, { unread: false });
+    f.reports.runSettled(run, `turn-${run.id}`);
+    expect(f.store.messagesFor(chief.threadId).filter((message) => message.automation)).toEqual([
+      expect.objectContaining({ text: "Lead from Ada needs a decision.", automation: expect.objectContaining({ runId: run.id }) }),
+    ]);
+    expect(f.lines()).toEqual([]);
+    expect(f.store.taskByThread(chief.id, chief.threadId)?.unread).toBe(true);
+    expect(f.notified).toEqual([{ kind: "done", threadId: chief.threadId, detail: "Inbox brief: Lead from Ada needs a decision." }]);
   });
 
   it("leaves a missed run, or one failed before it had a conversation, to its card, since no line can say so", () => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { runLane } from "./routine-lanes.ts";
 import { cloneAttachments } from "./routine-attachments.ts";
 import { routineComputer } from "./routine-computer.ts";
+import { isReservedDestination, savedDestination } from "../shared/destination.ts";
 import type { Routine, RoutineInput, RoutineManagerOptions, RoutineRun } from "./routines.ts";
 
 export type ResultsThreadAllocation = { botId: string; threadId: string };
@@ -14,16 +15,24 @@ export function resolveRoutineResultsThread(
   sourceThreadId = routine.sourceThreadId,
 ): string | undefined {
   if (routine.target !== "bot" || !resolve) return routine.resultsThreadId;
+  const saved = savedDestination(routine);
   const destination = resolve({ ...routine, sourceThreadId }, false);
-  if (destination?.previous) return destination.threadId;
-  const own = destination?.main ? undefined : destination?.threadId;
-  if (own !== routine.resultsThreadId) {
-    if (own) allocations.push({ botId: routine.botId, threadId: own });
-    if (own) routine.resultsThreadId = own;
-    else delete routine.resultsThreadId;
+  if (destination?.previous || destination?.main) {
+    if (saved && destination.main && saved !== "main" && saved !== destination.threadId && routine.resultsThreadId === saved) {
+      delete routine.resultsThreadId;
+      delete routine.destination;
+      routine.updatedAt = Math.max(now, routine.updatedAt + 1);
+    }
+    return destination.threadId;
+  }
+  const own = destination?.threadId;
+  if (own && own !== routine.resultsThreadId && (!saved || saved === own || !isReservedDestination(saved))) {
+    allocations.push({ botId: routine.botId, threadId: own });
+    routine.resultsThreadId = own;
+    if (!saved || saved === own) routine.destination = own;
     routine.updatedAt = Math.max(now, routine.updatedAt + 1);
   }
-  return destination?.threadId;
+  return own;
 }
 
 export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
@@ -47,26 +56,25 @@ export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
   };
 }
 
-export function applyResultsInput(options: RoutineManagerOptions, routine: Routine, value: RoutineInput["resultsThreadId"]) {
+export function applyResultsInput(options: RoutineManagerOptions, routine: Routine, value: RoutineInput["resultsThreadId"] | RoutineInput["destination"]): undefined {
   if (routine.target !== "bot") {
     if (value != null) throw Object.assign(new Error("Results threads are only available for bot routines"), { status: 400 });
     delete routine.resultsThreadId;
+    delete routine.destination;
     return;
   }
   if (value === undefined) return;
-  if (value === null) {
-    const destination = options.resolveResultsThread?.(routine, true);
-    if (!destination || destination.main) {
-      delete routine.resultsThreadId;
-      return;
-    }
-    routine.resultsThreadId = destination.threadId;
-    return () => options.discardResultsThread?.(routine.botId, destination.threadId);
+  if (value === null || value === "main") {
+    delete routine.resultsThreadId;
+    delete routine.destination;
+    return;
   }
   if (typeof value !== "string" || !value.trim() || !options.isResultsThread?.(routine.botId, value.trim())) {
-    throw Object.assign(new Error("Choose a visible results thread belonging to this bot"), { status: 400 });
+    throw Object.assign(new Error("Choose main, results, a bot, or an open thread"), { status: 400 });
   }
-  routine.resultsThreadId = value.trim();
+  const destination = value.trim();
+  routine.destination = destination;
+  routine.resultsThreadId = destination;
 }
 
 /** The opt-in a run carries, read when it is queued while the routine is on: unchecking it clears queued runs, and

@@ -61,6 +61,7 @@ export interface AppTrigger {
   preferredThreadId?: string;
   lastReportedThreadId?: string;
   sameConversation?: boolean;
+  destination?: string;
   /** Events that started a run or joined one. */
   received: number;
   filtered: number;
@@ -130,9 +131,11 @@ export interface AppTriggerDefinition {
   runOn?: RoutineRunOn;
   /** Each run continues the automation's previous run conversation. */
   sameConversation?: boolean;
+  destination?: string | null;
+  preferredThreadId?: string | null;
 }
 
-export type AppTriggerChange = Partial<Pick<AppTriggerDefinition, "name" | "instructions" | "filter" | "config" | "runOn" | "sameConversation">>;
+export type AppTriggerChange = Partial<Pick<AppTriggerDefinition, "name" | "instructions" | "filter" | "config" | "runOn" | "sameConversation" | "destination" | "preferredThreadId">>;
 
 export type AppTriggerRequestOperation =
   | { action: "create"; trigger: AppTriggerDefinition; forBot?: { botId: string; name: string } }

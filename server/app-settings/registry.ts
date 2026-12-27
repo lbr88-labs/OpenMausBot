@@ -3,6 +3,7 @@ import { z } from "zod";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
+import { DEFAULT_MAX_THREADS_OPENED_PER_TURN, MAX_MAX_THREADS_OPENED_PER_TURN, MIN_MAX_THREADS_OPENED_PER_TURN, maxThreadsOpenedPerTurn } from "../threads-opened-limit.ts";
 import { isClaudeBedrock } from "../claude-bedrock.ts";
 import { isClaudeEndpoint } from "../claude-endpoints.ts";
 import { isCodexEndpoint } from "../codex-endpoints.ts";
@@ -224,6 +225,17 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       id: "threads.maxConcurrentPerBot", label: "Threads per bot", help: "How many conversations one bot may work on at once.", where: "parallel",
       synonyms: ["concurrent", "parallel", "limit", "limits", "thread limit"], value: z.number().int().min(1).max(MAX_CONCURRENT_BOT_THREADS), allowed: `1 to ${MAX_CONCURRENT_BOT_THREADS}`,
       current: () => cfg().threads?.maxConcurrentPerBot ?? defaultBotThreads(), write: config((maxConcurrentPerBot: number) => ({ threads: { maxConcurrentPerBot } })),
+    }),
+    writable({
+      id: "threads.maxOpenedPerTurn", label: "Threads opened per turn",
+      help: `How many threads a bot may open in one turn. Default ${DEFAULT_MAX_THREADS_OPENED_PER_TURN}. config.json holds it as threads.maxOpenedPerTurn. OMB_MAX_THREADS_OPENED_PER_TURN, when set, is the limit in force.`,
+      where: "limits", synonyms: ["threads per turn", "open threads", "start_thread limit", "thread opening limit"],
+      value: z.number().int().min(MIN_MAX_THREADS_OPENED_PER_TURN).max(MAX_MAX_THREADS_OPENED_PER_TURN).nullable(),
+      allowed: `${MIN_MAX_THREADS_OPENED_PER_TURN} to ${MAX_MAX_THREADS_OPENED_PER_TURN}, or null for the default (${DEFAULT_MAX_THREADS_OPENED_PER_TURN})`,
+      current: () => (cfg().threads?.maxOpenedPerTurn === undefined ? null : cfg().threads!.maxOpenedPerTurn),
+      read: () => String(maxThreadsOpenedPerTurn(cfg())),
+      write: config((maxOpenedPerTurn: number | null) => ({ threads: { maxOpenedPerTurn } })),
+      describe: (limit) => ({ change: `Let a bot open up to ${limit ?? DEFAULT_MAX_THREADS_OPENED_PER_TURN} threads in one turn` }),
     }),
     writable({
       id: "threads.eventLogRetentionDays", label: "Thread log retention", help: "Days a closed conversation's event logs are kept; null keeps them forever.", where: "storage",

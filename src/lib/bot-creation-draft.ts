@@ -97,7 +97,7 @@ export class BotCreationDraft {
   dispose() { if (this.avatarObjectUrl) URL.revokeObjectURL(this.avatarObjectUrl); }
 
   private routine(input: RoutineInput, previous?: Routine): Routine {
-    const { botIds: _bots, groupId: _group, mentions: _mentions, resultsThreadId: _results, checks: _checks, accounts: _accounts, access: _access, deliver: _deliver, modelSelection: _model, computer: _computer, useLentComputer: _lent, pushLine: _pushLine, misfire: _misfire, catchUpMaxMinutes: _catchUp, maxAiRunsPerDay: _cap, schedule, ...fields } = input;
+    const { botIds: _bots, groupId: _group, mentions: _mentions, resultsThreadId: _results, destination: _destination, checks: _checks, accounts: _accounts, access: _access, deliver: _deliver, modelSelection: _model, computer: _computer, useLentComputer: _lent, pushLine: _pushLine, misfire: _misfire, catchUpMaxMinutes: _catchUp, maxAiRunsPerDay: _cap, schedule, ...fields } = input;
     const normalizedSchedule = schedule.type === "interval" ? {
       ...schedule, weekdays: schedule.weekdays ?? undefined,
       window: schedule.window ?? undefined, endsAt: schedule.endsAt ?? undefined,

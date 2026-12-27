@@ -257,6 +257,8 @@ export interface Routine {
   /** The computer each run works on, kept from the chat the routine was made in when that chat was set to one.
    * Missing means the bot's own Works on setting. */
   computer?: RoutineComputer;
+  /** Where reports land: unset or `main` follows this bot's live main chat; `results` uses a dedicated Results chat; a bot id follows that bot's live main chat; a thread id pins that chat. */
+  destination?: string;
   resultsThreadId?: string;
   lastReportedThreadId?: string;
   nextRunAt: number | null;
@@ -384,6 +386,8 @@ export interface RoutineInput {
   /** Omission preserves routing; null resets it to the bot's main thread (on a Team Cloud, a results chat everyone who
    * sees the bot reads); RESULTS_JUST_ME, on a Team Cloud only, the person's own private chat with the bot. */
   resultsThreadId?: string | null;
+  /** Same values as `resultsThreadId`: `main`, `results`, a bot id, or a thread id. */
+  destination?: string | null;
   /** Omission preserves it on updates; null clears it, so runs follow the bot's Works on setting again. */
   computer?: RoutineComputer | null;
 }

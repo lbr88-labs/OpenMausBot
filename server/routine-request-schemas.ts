@@ -56,6 +56,8 @@ export const routineToolDefinitionSchema = z.object({
   overlap: z.enum(["skip", "queue"]).optional(),
   runOnStartup: z.boolean().optional(),
   script: toolScriptSchema.optional(),
+  destination: z.string().max(128).nullable().optional(),
+  resultsThreadId: z.string().min(1).max(128).nullable().optional(),
 }).strict();
 
 export const routineToolChangesSchema = routineToolDefinitionSchema
@@ -133,6 +135,8 @@ export const storedDefinitionSchema = z.object({
   overlap: z.enum(["skip", "queue"]).optional(),
   runOnStartup: z.boolean().optional(),
   script: storedScriptSchema.optional(),
+  destination: z.string().max(128).nullable().optional(),
+  resultsThreadId: z.string().min(1).max(128).nullable().optional(),
 }).strict();
 export const storedChangesSchema = storedDefinitionSchema
   .omit({ schedule: true, timeoutMinutes: true, script: true })
@@ -167,6 +171,7 @@ export const storedSnapshotSchema = storedDefinitionSchema.extend({
   target: z.literal("room-goal").optional(),
   groupId: z.string().min(1).max(128).optional(),
   resultsThreadId: z.string().min(1).max(128).optional(),
+  destination: z.string().min(1).max(128).optional(),
 }).strict();
 export const storedUndoSchema = z.object({
   name: z.string().max(200),

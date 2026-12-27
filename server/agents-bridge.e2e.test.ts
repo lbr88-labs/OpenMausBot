@@ -274,6 +274,7 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
     await control(["wait", "--bot", selected.id, "--timeout", "30"]);
 
     // A bot with no selection is bridged.
+    expect((await api("PATCH", "/api/config", { threads: { maxOpenedPerTurn: 5 } })).status).toBe(200);
     const { bot } = await control(["new-bot", "--name", "Limits bridge fixture"]);
     await control(["send", "--bot", bot.id, "--text", "Stay active."]);
     const turn = await launched();

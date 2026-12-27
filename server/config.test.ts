@@ -254,6 +254,16 @@ describe("configuration boundaries", () => {
     }
   });
 
+  it("keeps the per-turn thread-opening limit at 50 unless config.json sets it", () => {
+    expect(parseStoredConfig({ threads: { maxConcurrentPerBot: 2 } })).toEqual({ threads: { maxConcurrentPerBot: 2 } });
+    expect(parseStoredConfig({ threads: { maxConcurrentPerBot: 2, maxOpenedPerTurn: 12 } })).toEqual({ threads: { maxConcurrentPerBot: 2, maxOpenedPerTurn: 12 } });
+    expect(parseConfigPatch({ threads: { maxOpenedPerTurn: 20 } })).toEqual({ threads: { maxOpenedPerTurn: 20 } });
+    expect(parseConfigPatch({ threads: { maxOpenedPerTurn: null } })).toEqual({ threads: { maxOpenedPerTurn: null } });
+    for (const value of [0, -1, 201, 1.5, "12"]) {
+      expect(() => parseConfigPatch({ threads: { maxOpenedPerTurn: value } })).toThrow("threads.maxOpenedPerTurn");
+    }
+  });
+
   it("keeps avatar providers and credentials separate, normalizing a router endpoint", () => {
     const parsed = parseConfigPatch({ imageGen: {
       provider: "custom", key: "openai-kept", customApiKey: "router-only",

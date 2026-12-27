@@ -66,7 +66,7 @@ it("reports every run into the bot's main thread while fresh executions, approva
     expect(savedBot.threadId).toBe(originalThread);
     expect(savedBot.tasks.filter((task: any) => !task.routineRunId)).toHaveLength(1);
     expect(savedBot.tasks.some((task: any) => task.title.endsWith("· Results"))).toBe(false);
-    expect(savedBot.tasks.find((task: any) => task.threadId === destination).unread, "plain reports need nothing from the person").toBe(false);
+    expect(savedBot.tasks.find((task: any) => task.threadId === destination).unread, "a delivered report marks the chat unread").toBe(true);
     for (const run of completed) expect(savedBot.tasks.find((task: any) => task.threadId === run.threadId))
       .toMatchObject({ routineRunId: run.id, unread: false, autoApprove: false, approvalMode: "ask" });
 
@@ -82,8 +82,8 @@ it("reports every run into the bot's main thread while fresh executions, approva
     await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: live });
     expect((await currentBot()).mainThreadId).toBe(live);
     const { run: sticky } = await api("POST", `/api/routines/${routine.id}/run`, undefined, 201);
-    expect(sticky.resultsThreadId).toBe(originalThread);
-    await expect.poll(async () => (await messages(originalThread)).some((message) => message.automation?.runId === sticky.id), { timeout: 15_000 }).toBe(true);
+    expect(sticky.resultsThreadId).toBe(live);
+    await expect.poll(async () => (await messages(live)).some((message) => message.automation?.runId === sticky.id), { timeout: 15_000 }).toBe(true);
     const { task: chosenTask } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Chosen reports" }, 201);
     const dedicated = chosenTask.threadId as string;
     await api("PATCH", `/api/routines/${routine.id}`, { resultsThreadId: dedicated });
@@ -97,7 +97,8 @@ it("reports every run into the bot's main thread while fresh executions, approva
     expect((await api("GET", "/api/routines")).routines.find((candidate: any) => candidate.id === routine.id).resultsThreadId).toBe(legacy.threadId);
     expect((await currentBot()).tasks.some((task: any) => task.threadId === legacy.threadId)).toBe(true);
     expect((await messages(legacy.threadId)).filter((message) => message.automation)).toHaveLength(1);
-    expect((await messages(originalThread)).filter((message) => message.automation)).toHaveLength(3);
+    expect((await messages(originalThread)).filter((message) => message.automation)).toHaveLength(2);
+    expect((await messages(live)).filter((message) => message.automation)).toHaveLength(1);
     await api("PATCH", `/api/routines/${routine.id}`, { resultsThreadId: dedicated });
 
     const gate = join(fixture.info.dataDir, "results-finish");
@@ -291,9 +292,10 @@ it("keeps previous reports together and starts a new routine in the replacement 
     await f.api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: chosen.threadId });
     expect((await f.savedBot(bot.id)).mainThreadId).toBe(chosen.threadId);
     await f.api("PATCH", `/api/bots/${bot.id}/tasks/${chosen.threadId}`, { archivedAt: Date.now() });
-    expect(await f.report(routine)).toBe(oldest);
+    const afterArchive = (await f.savedBot(bot.id)).mainThreadId as string;
+    expect(await f.report(routine)).toBe(afterArchive);
     const fresh = await f.routine(bot.id, "Evening report");
-    expect(await f.report(fresh)).toBe(live);
+    expect(await f.report(fresh)).toBe(afterArchive);
     expect((await f.messages(live)).some((message) => message.automation)).toBe(true);
   } finally {
     await f.close();

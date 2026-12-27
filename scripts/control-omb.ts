@@ -193,6 +193,7 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   // The limits of a turn nobody is watching (server/host/unattended-turns.ts), brought within a test's reach.
   for (const key of ["OMB_UNATTENDED_TURN_MAX_MS", "OMB_UNATTENDED_TURN_MAX_REQUESTS", "OMB_UNATTENDED_TURN_MAX_DENIALS", "OMB_LOOP_GUARD_UNATTENDED_STOP_AT"]) if (parentEnv[key]) childEnv[key] = parentEnv[key];
   if (parentEnv.OMB_GOAL_WAIT_MAX_MS) childEnv.OMB_GOAL_WAIT_MAX_MS = parentEnv.OMB_GOAL_WAIT_MAX_MS;
+  if (parentEnv.OMB_MAX_THREADS_OPENED_PER_TURN) childEnv.OMB_MAX_THREADS_OPENED_PER_TURN = parentEnv.OMB_MAX_THREADS_OPENED_PER_TURN;
   // Hindsight at a stand-in on this machine (server/hindsight/hindsight.ts accepts only https or loopback http).
   if (parentEnv.OMB_HINDSIGHT_LOCAL_URL) childEnv.OMB_HINDSIGHT_LOCAL_URL = parentEnv.OMB_HINDSIGHT_LOCAL_URL;
   if (parentEnv.OMB_HINDSIGHT_API_URL) childEnv.OMB_HINDSIGHT_API_URL = parentEnv.OMB_HINDSIGHT_API_URL;

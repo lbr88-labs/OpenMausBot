@@ -91,9 +91,9 @@ afterEach(() => {
 describe("WebhookManager", () => {
   it.each(["post", "run"])("uses the saved thread for %s deliveries and rechecks it before delivery", (delivery) => {
     const h = harness();
-    h.options.canChooseEventThread = (botId, id) => botId === "sales" && id === "weekly";
+    h.options.canChooseEventThread = (_botId, id) => id === "weekly" || id === "chief-main";
     const { webhook } = h.manager.create({ name: "Orders", botId: "sales", prompt: "Report orders", delivery });
-    expect(() => h.manager.update(webhook.id, { preferredThreadId: "missing" })).toThrow("available conversation");
+    expect(() => h.manager.update(webhook.id, { preferredThreadId: "missing" })).toThrow(/available conversation|open thread/);
     h.manager.update(webhook.id, { preferredThreadId: "weekly" });
     const restarted = new WebhookManager(h.options);
     restarted.test(webhook.id, { id: "one" });
@@ -104,12 +104,33 @@ describe("WebhookManager", () => {
     const reloaded = new WebhookManager(h.options);
     expect(reloaded.list()[0]?.lastReportedThreadId).toBe("weekly");
     reloaded.test(webhook.id, { id: "still-here" });
-    if (delivery === "post") expect(h.posted.at(-1)?.threadId).toBe("weekly");
-    else expect(h.queued.at(-1)?.resultsThreadId).toBe("weekly");
+    if (delivery === "post") expect(h.posted.at(-1)?.threadId).toBe("post-thread-1");
+    else expect(h.queued.at(-1)?.resultsThreadId).toBeUndefined();
     h.options.canChooseEventThread = () => false;
     restarted.test(webhook.id, { id: "two" });
     if (delivery === "post") expect(h.posted.at(-1)?.threadId).toBe("post-thread-1");
     else expect(h.queued.at(-1)?.resultsThreadId).toBeUndefined();
+  });
+
+  it("stores one destination field for main, results, a bot, or a thread", () => {
+    const h = harness();
+    h.options.canChooseEventThread = (_botId, id) => id === "results" || id === "chief" || id === "weekly";
+    h.options.resolveEventThread = (_botId, destination) => destination === "results" ? "results-chat" : destination === "chief" ? "chief-main" : destination === "weekly" ? "weekly" : "sales-main";
+    const { webhook } = h.manager.create({ name: "Orders", botId: "sales", prompt: "Report orders" });
+    h.manager.test(webhook.id, { id: "default" });
+    expect(h.queued.at(-1)?.resultsThreadId).toBe("sales-main");
+    h.manager.update(webhook.id, { destination: "results" });
+    expect(h.manager.list()[0]).toMatchObject({ destination: "results" });
+    h.manager.test(webhook.id, { id: "results" });
+    expect(h.queued.at(-1)?.resultsThreadId).toBe("results-chat");
+    h.manager.update(webhook.id, { destination: "chief" });
+    h.manager.test(webhook.id, { id: "chief" });
+    expect(h.queued.at(-1)?.resultsThreadId).toBe("chief-main");
+    h.manager.update(webhook.id, { destination: "weekly" });
+    h.manager.test(webhook.id, { id: "thread" });
+    expect(h.queued.at(-1)?.resultsThreadId).toBe("weekly");
+    h.manager.update(webhook.id, { destination: "main" });
+    expect(h.manager.list()[0]?.destination).toBeUndefined();
   });
 
   it("rejects malformed management input before it reaches stored state", () => {

@@ -149,6 +149,7 @@ export interface BotMessageRouteDeps extends RequestAnswers {
   relayedReaction(threadId: string, messageId: string, person: { email?: string; name?: string }, emoji: string): void;
   /** The conversation an answer to this card belongs to: a run's own, for the copy its automation posted in a chat. */
   answeredIn(threadId: string, requestId: string): string;
+  widgetAnsweredIn?(threadId: string, messageId: string): { botId: string; threadId: string } | null;
   /** The request came from one of the owner's registered phones. */
   fromPhone(auth: RequestAuth): boolean;
   /** Records a send a registered phone made, so the turn it starts knows the person is talking from the phone. */
@@ -191,7 +192,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
     resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
-    cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, relayedReaction, answeredIn, fromPhone, notePhoneSend, directSendPending, goals,
+    cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, relayedReaction, answeredIn, widgetAnsweredIn, fromPhone, notePhoneSend, directSendPending, goals,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const putBackTurnFiles = createPutBackTurnFiles(store, deps.putBackFiles);
   // Any turn may be writing in the same folder: a room's bots share one.
@@ -307,7 +308,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (answered === "handled") return json(res, 202, { ok: true, threadId, handled: true });
       if (answered === "refused") return json(res, 403, userError("serverError.chat.ownerOrAdmin"));
       // acceptDirectSend checks these again; nothing awaits between.
-      const refused = directSendRefusal(bot.id, threadId);
+      const widgetOrigin = press ? widgetAnsweredIn?.(threadId, press.messageId) ?? null : null;
+      const sendBot = widgetOrigin ? store.bot(widgetOrigin.botId) : bot;
+      const sendThreadId = widgetOrigin?.threadId ?? threadId;
+      if (widgetOrigin && !sendBot) return json(res, 404, { error: "no such bot" });
+      const refused = directSendRefusal(sendBot!.id, sendThreadId);
       if (refused) return json(res, refused.status, refused.body);
       const queuedAgain = Boolean(sendId && pendingDirectSend(bot.id, threadId, sendId));
       const alreadySent = queuedAgain || Boolean(sendId && store.messagesFor(threadId).some((message) => message.sendId === sendId));
@@ -322,7 +327,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (browserPage === false) return json(res, 400, { error: BROWSER_PAGE_BAD });
       const pageAttached = browserPage?.attached === true;
       const text = press ? press.text : appSent ? appSent.text : typed;
-      const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
+      const target = widgetOrigin ? undefined : resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
       if (relayed && target?.role !== "bot") return json(res, 400, { error: "a relayed reaction answers a bot's message" });
       const passedBack = !queuedAgain && !guarded && !press && !appSent && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
       const typedAnswer = answerNever || passedBack || guarded || press || appSent || pointed || pageAttached || queuedAgain ? null : await deps.typedCardAnswer?.(auth, threadId, text, target, { sendId, sender: messageSender(auth) });
@@ -421,7 +426,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         : fresh && auth.kind === "session" && auth.scopes.includes("admin") && sender?.id ? settingsSendStarting(threadId, sendId, text, sender.id) : undefined;
       try {
         const receipt = await acceptDirectSend({
-          botId: bot.id, threadId, text, sendId, replyTo, sender, trigger, dataContext, ...(app ? { app } : {}),
+          botId: sendBot!.id, threadId: sendThreadId, text, sendId, replyTo, sender, trigger, dataContext, ...(app ? { app } : {}),
           personPresent, admin: owners.admin(auth), ...(press ? { followUp: "queue" as const } : followUp ? { followUp } : {}),
           ...(mentions?.length && !press && !appSent ? { mentions } : {}),
           ...(apps?.length && !press && !appSent ? { apps } : {}),
@@ -709,10 +714,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const selected = requestedTaskBot(m[1], body.threadId);
       if (body.notificationMessageId !== undefined) return route({ ...ctx, path: `/api/threads/${selected.threadId}/respond`, readBody: async () => body });
       const answering = answeredIn(selected.threadId, String(body.requestId));
-      if (answering !== selected.threadId && !store.taskByThread(selected.id, answering)) {
+      const answeringBot = store.botByThread(answering);
+      if (answering !== selected.threadId && (!answeringBot || !store.taskByThread(answeringBot.id, answering))) {
         return route({ ...ctx, path: `/api/threads/${selected.threadId}/respond`, readBody: async () => body });
       }
-      const bot = botForThread(selected.id, answering)!;
+      const bot = botForThread(answeringBot?.id ?? selected.id, answering)!;
       const behavior = requestBehavior(body.behavior);
       const reviewedSha256 = typeof body.reviewedSha256 === "string" ? body.reviewedSha256 : undefined;
       if (!behavior) return json(res, 400, { error: "behavior must be allow, deny, or answer" });
