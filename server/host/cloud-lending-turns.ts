@@ -98,18 +98,26 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
    * theirs on a card (a webhook's or another's routine's post, the work a bot opened it with) doesn't count against it, and
    * whatever comes in after does. The same judge decides; every other gate, and what feeds a bot's memory, reads the
    * conversation as it is. */
-  function conversationGate(capability: Turn, judge: typeof cloudHomeLendingRefusal = cloudHomeLendingRefusal): CloudLendingRefusal | null {
+  function conversationGate(capability: Turn, judge: typeof cloudHomeLendingRefusal = cloudHomeLendingRefusal, ownerSpeaking = true): CloudLendingRefusal | null {
     const turn = cloudLendingTurn(capability), lifts = deps.lifts?.();
     // Security invariant: the owner's Allow on a check-back's card lets that one wake use the lent computer, and nothing
     // else the owner's own turns get.
     const checkBack = checkBackWake(turn);
     if (checkBack && judge === cloudHomeLendingRefusal && lifts?.checkBackAllowed(capability.threadId, checkBack.id)) return judge(asOwnersLine(turn, checkBack.ownerLine));
     const allowed = lifts?.outsideAllowed(capability.threadId, turn.request?.messageId);
-    return judge(!allowed ? turn : {
+    const judged = !allowed ? turn : {
       ...turn,
       reportsFromOthers: store.messagesFor(capability.threadId).slice(allowed.index + 1).some(cloudReportFromOthers),
       botOpened: turn.botOpened === true && deps.handedSince?.(capability.threadId, allowed.at) !== false,
-    });
+    };
+    const refusal = judge(judged);
+    // Security invariant: the owner speaking now in a 1:1 chat lifts taint from earlier bot, webhook or routine posts.
+    if (!ownerSpeaking || refusal !== "someone-else" || store.groupByThread(capability.threadId) || !answersOwnersLine(judged)) return refusal;
+    const index = judged.thread.findIndex((line) => line.id === judged.request?.messageId);
+    if (index < 0) return refusal;
+    const peers = new Set(judged.thread.slice(0, index).filter((line) => line.role === "user" && line.peerAsk && !line.sender).map((line) => line.id));
+    const laterOutside = store.messagesFor(capability.threadId).slice(index + 1).some(cloudReportFromOthers);
+    return judge({ ...judged, thread: judged.thread.filter((line) => !peers.has(line.id)), botOpened: false, reportsFromOthers: laterOutside });
   }
 
   /** Every gate, so what a turn hears never names a way out another gate closes. */
@@ -237,7 +245,7 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
 
   /** On a Cloud home a turn that may use the lent Mac reads only the owner's own conversations. */
   function cloudLendingView(capability: Turn): boolean {
-    return deps.cloudHome && conversationGate(capability) === null;
+    return deps.cloudHome && conversationGate(capability, cloudHomeLendingRefusal, false) === null;
   }
 
   function cloudReportFromOthers(line: Message): boolean {

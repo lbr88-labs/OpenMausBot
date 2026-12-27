@@ -17,6 +17,7 @@ const sends: Record<OwnSendFrom, PhoneSends> = { window: createPhoneSends(), com
 const proof = (from: OwnSendFrom, threadId: string, sendId: string, text: string): string =>
   createHash("sha256").update(JSON.stringify([from === "window" ? "own-window" : "companion", threadId, sendId, text])).digest("base64");
 const settingsSends = createPhoneSends();
+const pressSends: Record<OwnSendFrom, PhoneSends> = { window: createPhoneSends(), companion: createPhoneSends() };
 
 const inFlight = new Map<string, number>();
 
@@ -39,6 +40,14 @@ function starting(sends: ReturnType<typeof createPhoneSends>, key: string): (acc
 
 export function ownWindowSendStarting(threadId: string, sendId: string, text: string, from: OwnSendFrom = "window") {
   return starting(sends[from], proof(from, threadId, sendId, text));
+}
+
+const pressProof = (from: OwnSendFrom, threadId: string, sendId: string, text: string): string =>
+  createHash("sha256").update(JSON.stringify([from === "window" ? "owner-press" : "companion-press", threadId, sendId, text])).digest("base64");
+
+/** Security invariant: a widget press is the owner's speaking, never the window proof that confers linked Chrome or standing approvals. */
+export function ownerPressStarting(threadId: string, sendId: string, text: string, from: OwnSendFrom = "window") {
+  return starting(pressSends[from], pressProof(from, threadId, sendId, text));
 }
 
 const settingsProof = (threadId: string, sendId: string, text: string, person: string) =>
@@ -70,4 +79,16 @@ export function ownWindowLine(threadId: string, line: Line | undefined): boolean
 /** For lent computers only: a line the window sent, or one the phone paired with the desktop's companion sent. */
 export function ownersLine(threadId: string, line: Line | undefined): boolean {
   return noted("window", threadId, line) || noted("companion", threadId, line);
+}
+
+function notedPress(from: OwnSendFrom, threadId: string, line: Line | undefined): boolean {
+  if (!line || line.role !== "user" || line.sender || line.peerAsk || line.relayed || line.via !== undefined || line.aside || line.fromApp) return false;
+  if (line.sendId === undefined || line.text === undefined) return false;
+  const key = pressProof(from, threadId, line.sendId, line.text);
+  return pressSends[from].has(key) || inFlight.has(key);
+}
+
+/** The owner's widget click: the window's or the companion phone's, never a press that only confers Chrome. */
+export function ownerPressLine(threadId: string, line: Line | undefined): boolean {
+  return notedPress("window", threadId, line) || notedPress("companion", threadId, line);
 }

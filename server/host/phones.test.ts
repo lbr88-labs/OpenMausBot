@@ -15,7 +15,7 @@ import type { SessionRecord } from "../sessions.ts";
 import type { BotRecord } from "../store.ts";
 import { buildSystemPrompt } from "../system-prompt.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
+import { ownerPressStarting, ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
 import { personKey } from "../person-key.ts";
 import { createPhones, type PhonesDeps } from "./phones.ts";
 
@@ -271,15 +271,16 @@ describe("settings after teammate reports", () => {
     return { phones, lines, sendId };
   }
 
-  it("accepts only the desktop window's exact send and leaves phone access denied", () => {
+  it("accepts only the desktop window's exact send and then treats the turn as the owner's", () => {
     const { phones, lines, sendId } = setup();
     expect(phones.ownerAfterPeer(TURN)).toBe(false);
     ownWindowSendStarting(THREAD, sendId, "change language")(true);
     expect(phones.ownerAfterPeer(TURN)).toBe(true);
-    expect(phones.turnOwner(TURN)).toBeNull();
+    expect(phones.turnOwner(TURN)).toBe("owner");
     expect(phones.ownerAfterPeer({ ...TURN, generation: "old" })).toBe(false);
     Object.assign(lines[1], { text: "different" });
     expect(phones.ownerAfterPeer(TURN)).toBe(false);
+    expect(phones.turnOwner(TURN)).toBeNull();
   });
 
   it("checks the Cloud owner again and keeps unrelated denials", () => {
@@ -291,8 +292,10 @@ describe("settings after teammate reports", () => {
     expect(phones.ownerAfterPeer(TURN)).toBe(false);
     settingsSendStarting(THREAD, sendId, "change language", "owner")(true);
     expect(phones.ownerAfterPeer(TURN)).toBe(true);
+    expect(phones.turnOwner(TURN)).toBe("owner");
     lines.push({ id: "third", role: "user", sender: { id: "other" } });
     expect(phones.ownerAfterPeer(TURN)).toBe(false);
+    expect(phones.turnOwner(TURN)).toBeNull();
   });
 
   it.each([{ kind: "handoff" }, { kind: "continuation" }, { automation: "schedule" }, { personLine: undefined }])("rejects %j", extra => {
@@ -308,5 +311,36 @@ describe("settings after teammate reports", () => {
     ownWindowSendStarting(THREAD, sendId, "change language")(true);
     lines.push(other);
     expect(phones.ownerAfterPeer(TURN)).toBe(false);
+  });
+
+  it("lets the owner act after an earlier webhook post, including a widget click", () => {
+    const request = { generation: TURN.generation, kind: "person", personLine: true as const, messageId: "line-2" };
+    const { phones, lines, send } = world({
+      request: () => request,
+      cloudLendingTurn: () => ({ thread: lines, request: { ...request, generations: new Set([TURN.generation]) },
+        generation: TURN.generation, starters: [], reportsFromOthers: true, ownerPerson: () => true, cardAnswerer: () => undefined, routineRun: () => null }) as unknown as CloudLendingTurn,
+    });
+    lines.push({ id: "hook", role: "bot", webhookPost: true } as never);
+    const sendId = crypto.randomUUID();
+    send(sendId);
+    Object.assign(lines[1], { kind: "text", text: "Save as written for all bots" });
+    expect(phones.turnOwnerRefusal(TURN)).toBe("someone-else");
+    expect(phones.ownerAfterPeer(TURN)).toBe(false);
+    ownWindowSendStarting(THREAD, sendId, "Save as written for all bots")(true);
+    expect(phones.ownerAfterPeer(TURN)).toBe(true);
+    expect(phones.turnOwner(TURN)).toBe("owner");
+  });
+
+  it("counts a verified widget click as the owner speaking now", () => {
+    const request = { generation: TURN.generation, kind: "person", personLine: true as const, messageId: "line-2" };
+    const { phones, lines, send } = world({ request: () => request });
+    lines.push(peer);
+    const sendId = crypto.randomUUID();
+    send(sendId);
+    Object.assign(lines[1], { kind: "text", text: "Save as written for all bots" });
+    expect(phones.ownerAfterPeer(TURN)).toBe(false);
+    ownerPressStarting(THREAD, sendId, "Save as written for all bots")(true);
+    expect(phones.ownerAfterPeer(TURN)).toBe(true);
+    expect(phones.turnOwner(TURN)).toBe("owner");
   });
 });

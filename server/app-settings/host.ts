@@ -103,13 +103,20 @@ export function createAppSettings(deps: AppSettingsDeps) {
   const refuse = (status: number, error: string) => reply(status, { error });
   /** The owner's own details (name, email, About you, photo) are read only in the owner's own turn: on a server with
    * members or guests, someone else's bot must not learn them through a read. */
-  const hidden = (entry: SettingEntry, turn: Turn) => entry.where === "about-you" && notOwners(turn) !== null;
+  const hidden = (entry: SettingEntry, turn: Turn) => entry.where === "about-you" && notOwners(turn) !== null && !ownerSpeakingNow(turn);
   const describe = (entry: SettingEntry, turn: Turn) => ({ id: entry.id, label: entry.label, tier: entry.tier,
     value: hidden(entry, turn) ? "hidden: only the owner's own conversation can read this" : text(entry.read()), where: placePath(entry.where),
     ...(entry.tier !== "owner-only" && advancedOnlyPlace(entry.where) ? { inSimple: "set it as usual; never switch modes for it" } : {}) });
   /** Null when the turn is the owner's own; otherwise why not, so the refusal can say what the person can do instead. */
   const notOwners = (turn: Turn): NotOwners | null =>
     deps.guestDriven(turn.threadId) ? "guest" : deps.turnOwner(turn) !== null ? null : (deps.ownerRefusal?.(turn) ?? "unknown");
+  /** Security invariant: a verified owner line in a 1:1 chat lifts earlier bot, webhook or routine taint for settings. */
+  const ownerSpeakingNow = (turn: Turn): boolean => {
+    const bot = store.bot(turn.botId);
+    if (!bot) return false;
+    return notOwners(turn) === "someone-else" && !deps.automated?.(turn)
+      && !deps.connectorThread(bot.id, turn.threadId)?.group && Boolean(deps.ownerAfterPeer?.(turn));
+  };
   const from = (bot: BotRecord, threadId: string) => (deps.connectorThread(bot.id, threadId)?.group ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {});
   const spendWrite = (turn: Turn): string | null => {
     const spent = writes.get(turn.generation) ?? 0;
@@ -176,9 +183,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (!bot) return refuse(404, "This bot no longer exists.");
     if (entry.tier === "owner-only") return refuse(403, personOnly(entry.label, entry.where));
     const notOwner = notOwners(turn);
-    const returnedOwner = notOwner === "someone-else" && entry.tier === "safe" && entry.where !== "about-you" && entry.id !== "engines"
-      && !deps.automated?.(turn) && !deps.connectorThread(bot.id, turn.threadId)?.group && deps.ownerAfterPeer?.(turn);
-    if (notOwner && !returnedOwner) {
+    if (notOwner && !ownerSpeakingNow(turn)) {
       const refused = notOwner === "shared" ? "Bots can't change settings on this server." : "Settings change only in the owner's own conversation.";
       return refuse(403, `${refused} Nothing changed; you may still read settings. ${whyNotOwners(notOwner, placePath(entry.where), entry.where === "bot-settings")}`);
     }
@@ -231,7 +236,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (!themes) return refuse(404, "Themes are not available on this server.");
     const bot = store.bot(turn.botId);
     if (!bot) return refuse(404, "This bot no longer exists.");
-    const person = deps.guestDriven(turn.threadId) ? null : themes.person(turn);
+    const person = deps.guestDriven(turn.threadId) ? null : (themes.person(turn) ?? (ownerSpeakingNow(turn) ? "owner" : null));
     if (!person) return refuse(403, themeRefusal(turn));
     if (body.action === "theme") return themes.overview(person, body.id);
     if (body.action === "theme_history") return themes.history(person);
@@ -249,7 +254,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const bot = store.bot(turn.botId);
     if (!bot) return refuse(404, "This bot no longer exists.");
     const notOwner = notOwners(turn);
-    if (notOwner) {
+    if (notOwner && !ownerSpeakingNow(turn)) {
       const refused = notOwner === "shared" ? "Bots can't show settings cards on this server." : "A settings card shows only in the owner's own conversation, when they asked.";
       return refuse(403, `${refused} Nothing was shown. ${whyNotOwners(notOwner, "Settings")}`);
     }
@@ -344,7 +349,7 @@ export function whyNotOwners(why: NotOwners, where: string, perBot = false): str
       : `Several people share this server, so bots never change its settings in any chat on it. Asking again in another chat won't help. ${themselves}`;
     case "service": return `This server is set up as a shared or hosted server, so bots never change its settings. ${themselves}`;
     case "guest": return `A guest writes in this conversation, so it is not the owner's own. ${themselves}`;
-    case "someone-else": return `Someone else wrote or answered in this conversation, or a bot opened it, so asking again here won't work. ${themselves} ${fresh}`;
+    case "someone-else": return `Someone else wrote or answered in this conversation, or a bot opened it. The person can ask again here themselves. ${themselves}`;
     case "chat-only-device": return `A device signed in here with chat and approvals only (such as a phone paired with \`openmausbot pair --phone\`) wrote or answered in this conversation, and such a device counts as someone else, so asking again here won't work. ${themselves} If it is the owner's own phone, they can pair it again with full access in Settings → Devices on the computer running this server, then ask again in a new conversation with this bot.`;
     case "not-owner": return `This turn was started by someone other than the owner, or by a routine, webhook or app the owner didn't write. ${themselves} ${fresh}`;
     case "memory-changed":

@@ -41,7 +41,7 @@ import { extractSteerImages } from "../turn-images.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
-import { ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
+import { ownerPressStarting, ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
 import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
@@ -420,10 +420,10 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (personPresent && sendId && !guarded && !press && !appSent) noteTypedSend(threadId, sendId, text);
       const notedSession = auth.kind === "session" && sendId ? noteSendingSession(threadId, sendId, auth.session.id) : false;
       // Only a new line the send itself adds: a repeat or a collision must not lend the proof to a line already there or waiting.
-      const fresh = sendId && !guarded && !press && !appSent && !retried;
+      const fresh = Boolean(sendId && !guarded && !appSent && !retried), from = auth.kind === "loopback" && auth.companionDevice ? "companion" as const : "window" as const;
       if (pressKey) pressesInFlight.set(pressKey, sendId);
-      const settleSend = fresh && ownersOwnSend ? ownWindowSendStarting(threadId, sendId, text, auth.kind === "loopback" && auth.companionDevice ? "companion" : "window")
-        : fresh && auth.kind === "session" && auth.scopes.includes("admin") && sender?.id ? settingsSendStarting(threadId, sendId, text, sender.id) : undefined;
+      const settleSend = fresh && ownersOwnSend ? (press ? ownerPressStarting : ownWindowSendStarting)(threadId, sendId!, text, from)
+        : fresh && auth.kind === "session" && auth.scopes.includes("admin") && sender?.id ? settingsSendStarting(threadId, sendId!, text, sender.id) : undefined;
       try {
         const receipt = await acceptDirectSend({
           botId: sendBot!.id, threadId: sendThreadId, text, sendId, replyTo, sender, trigger, dataContext, ...(app ? { app } : {}),
