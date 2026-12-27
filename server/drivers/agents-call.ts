@@ -343,7 +343,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${state ? `, ${state}` : ""}]`;
     });
     return {
-      text: `Bots you can reach (every department; you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice, then end your turn. Busy teammates queue and results resume you automatically.${elsewhere}`,
+      text: `Bots you can reach (every department; you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice. Results resume you automatically; do not poll or wait. Continue independent work in this turn, and end it only when nothing else can move forward without a reply. Busy teammates queue.${elsewhere}`,
     };
   }
   if (name === "list_rooms") {
@@ -440,7 +440,14 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const r = await api("/api/internal/threads", { method: "POST", body: JSON.stringify(body) });
     if (r.error && r.state !== "failed") return { text: `Couldn't open that thread: ${String(r.error)}`, isError: true };
     if (r.reportBack === true) {
-      return { text: `Opened thread #${String(r.title ?? title)} on yourself [thread id: ${String(r.threadId ?? "")}]. It starts when this turn ends, and its result comes back to this conversation and resumes you automatically (assignment id: ${String(r.requestId ?? "unknown")}). Mention it to the person as #${String(r.title ?? title)} and finish your turn; do not check or wait for it in this turn. To steer it or send it a follow-up, while it runs or after, use coordinate_bots with bot_ids ["${BOT_ID}"] and thread "${String(r.threadId ?? "")}".` };
+      const threadId = String(r.threadId ?? "");
+      const assignmentId = String(r.requestId ?? "unknown");
+      const steer = `To steer it or send it a follow-up, while it runs or after, use coordinate_bots with bot_ids ["${BOT_ID}"] and thread "${threadId}".`;
+      const keepGoing = "Do not poll or wait for it. Continue independent work in this turn; end the turn only when nothing else can move forward without a reply.";
+      if (args.helper === true) {
+        return { text: `Opened a temporary helper thread [thread id: ${threadId}]. It starts when this turn ends and runs in the background; its result comes back to this conversation and resumes you automatically (assignment id: ${assignmentId}). This helper stays in the background; you need not name it to the person. ${keepGoing} ${steer}` };
+      }
+      return { text: `Opened thread #${String(r.title ?? title)} on yourself [thread id: ${threadId}]. It starts when this turn ends, and its result comes back to this conversation and resumes you automatically (assignment id: ${assignmentId}). Mention it to the person as #${String(r.title ?? title)} if you refer to it. ${keepGoing} ${steer}` };
     }
     const receipt = r.self !== true && Array.isArray(r.receipts) && jsonRecord(r.receipts[0]) ? r.receipts[0] : undefined;
     const threadTitle = String(r.title ?? receipt?.title ?? title);
@@ -466,7 +473,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       ? ` @${String(r.botName ?? "that bot")} can run ${Number(r.limit) || 0} threads at once and they are all spoken for, so it waits ${ordinal(Number(r.position) || 1)} in line for a free slot after this turn ends.`
       : " It starts when this turn ends, like any handoff.";
     return {
-      text: `${opened}${timing}${approval} Its result will be delivered to this conversation automatically (assignment id: ${assignmentId || "unknown"}). Acknowledge it, mention it to the person as #${threadTitle}, and finish your turn; do not check or wait for it in this turn.`,
+      text: `${opened}${timing}${approval} Its result will be delivered to this conversation automatically (assignment id: ${assignmentId || "unknown"}). Mention it to the person as #${threadTitle} if you refer to it. Do not poll or wait for it. Continue independent work in this turn; end the turn only when nothing else can move forward without a reply.`,
     };
   }
   if (name === "swarm") return callBurstTool(args, api);

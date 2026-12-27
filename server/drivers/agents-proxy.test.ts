@@ -717,7 +717,9 @@ describe("agents-proxy MCP surface", () => {
     const tool = (name: string) => list.result.tools.find((entry: { name: string }) => entry.name === name);
     const coordinate = tool("coordinate_bots");
     expect(coordinate.description).toContain("The one way to hand work on");
-    expect(coordinate.description).toContain("Results return here and resume you, so end your turn after sending");
+    expect(coordinate.description).toContain("Results return here and resume you. Do not poll or wait;");
+    expect(coordinate.description).toContain("continue independent work in this turn");
+    expect(coordinate.description).not.toContain("end your turn after sending");
     expect(coordinate.description).toContain("Never target whoever assigned you this work or anyone above it");
     expect(coordinate.inputSchema.properties.reply.description).toContain("one-way notice");
     expect(coordinate.inputSchema.properties.consult.description).toContain("acting on nothing");
@@ -862,7 +864,9 @@ describe("agents-proxy MCP surface", () => {
     const text = res.result.content[0].text;
     expect(text).toContain("Helper");
     expect(text).toContain("bot-helper");
-    expect(text).toContain("Use coordinate_bots for concrete work or, with consult: true, for advice, then end your turn.");
+    expect(text).toContain("Use coordinate_bots for concrete work or, with consult: true, for advice.");
+    expect(text).toContain("Continue independent work in this turn");
+    expect(text).not.toContain("then end your turn");
     expect(text).not.toMatch(/\b(delegate_bot|ask_bot)\b/);
     expect(lastAuth).toBe(`Bearer ${TOKEN}`);
   });
@@ -1055,7 +1059,9 @@ describe("agents-proxy MCP surface", () => {
       expect(res.result.isError).toBeFalsy();
       expect(text).toContain("Opened thread #QA: PR #9 on @Helper [thread id: thread-peer]. It starts when this turn ends, like any handoff.");
       expect(text).toContain("(assignment id: asg-peer-9)");
-      expect(text).toContain("do not check or wait for it in this turn");
+      expect(text).toContain("Do not poll or wait for it");
+      expect(text).toContain("Continue independent work in this turn");
+      expect(text).not.toContain("finish your turn");
       expect(text).not.toMatch(/Deprecated|alias/);
       expect(lastThreadBody).toEqual({
         fromBotId: "bot-asker", fromThreadId: "thread-asker-routine", title: "QA: PR #9", message: "Review the login fix.", toBotId: "bot-helper",
@@ -1085,7 +1091,8 @@ describe("agents-proxy MCP surface", () => {
       expect(res.result.isError).toBeFalsy();
       expect(text).toContain("Opened thread #Review: GPT on yourself [thread id: thread-own].");
       expect(text).toContain("its result comes back to this conversation and resumes you automatically (assignment id: asg-own-1)");
-      expect(text).toContain("finish your turn");
+      expect(text).toContain("Continue independent work in this turn");
+      expect(text).not.toContain("finish your turn");
       expect(lastThreadBody).toEqual({ fromBotId: "bot-asker", fromThreadId: "thread-asker-routine", title: "Review: GPT", message: "Review the diff.",
         modelSelection, reportBack: true });
     } finally {
@@ -1100,6 +1107,11 @@ describe("agents-proxy MCP surface", () => {
     try {
       const res = await callTool("start_thread", { title: "Research: lenses", message: "Find three lens options.", report_back: true, helper: true });
       expect(res.result.isError).toBeFalsy();
+      expect(res.result.content[0].text).toContain("Opened a temporary helper thread");
+      expect(res.result.content[0].text).toContain("you need not name it to the person");
+      expect(res.result.content[0].text).toContain("Continue independent work in this turn");
+      expect(res.result.content[0].text).not.toContain("Mention it to the person as #");
+      expect(res.result.content[0].text).not.toContain("finish your turn");
       expect(lastThreadBody).toEqual({ fromBotId: "bot-asker", fromThreadId: "thread-asker-routine", title: "Research: lenses", message: "Find three lens options.",
         reportBack: true, helper: true });
       lastThreadBody = null;

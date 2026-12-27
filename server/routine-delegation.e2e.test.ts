@@ -65,7 +65,9 @@ describe("routine delegation through the isolated harness", () => {
     const result = await api("POST", "/api/internal/coordinate-bots", { botIds: [peer.id], message: "Produce the fixture report." }, await token(threadId));
     expect(result.receipts).toHaveLength(1);
     expect(result.receipts[0]).toMatchObject({ botId: peer.id, outcome: "queued", requestId: expect.any(String) });
-    expect(result.message).toContain("End your turn");
+    expect(result.message).toContain("Do not poll or wait");
+    expect(result.message).toContain("Continue independent dispatches or other work in this turn");
+    expect(result.message).not.toContain("End your turn after sending all work");
     return result;
   };
   /** The isolated fake runs every bot: one slot per bot makes "busy" mean busy. */
@@ -107,7 +109,7 @@ describe("routine delegation through the isolated harness", () => {
     const run = await start();
     expect((await dump(run.threadId)).systemPrompt).toContain("Execute this routine now:");
     expect((await dump(run.threadId)).systemPrompt).toContain("use coordinate_bots for required handoffs");
-    expect((await dump(run.threadId)).systemPrompt).toContain("after an accepted hand-off, end this turn for automatic resumption");
+    expect((await dump(run.threadId)).systemPrompt).toContain("after an accepted hand-off, continue other independent work in this turn and end the turn only when nothing else can move without a reply");
     const { receipts } = await delegate(run.threadId);
     finish(run.threadId);
     await expect.poll(async () => (await runState(run.id))?.status, { timeout: 15_000 }).toBe("waiting");
