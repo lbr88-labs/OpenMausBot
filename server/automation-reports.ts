@@ -152,8 +152,9 @@ export function createAutomationReports(deps: AutomationReportDeps) {
   const settled = new Set<string>();
 
   const destination = (run: Pick<RoutineRun, "botId" | "threadId" | "resultsThreadId">): { bot: BotRecord; threadId: string } | null => {
-    const bot = run.resultsThreadId && run.resultsThreadId !== run.threadId ? store.bot(run.botId) : undefined;
-    const task = bot && !bot.hidden ? store.taskByThread(bot.id, run.resultsThreadId!) : undefined;
+    if (!run.resultsThreadId || run.resultsThreadId === run.threadId || !store.bot(run.botId)) return null;
+    const bot = store.botByThread(run.resultsThreadId);
+    const task = bot && !bot.hidden ? store.taskByThread(bot.id, run.resultsThreadId) : undefined;
     return bot && task && !task.routineRunId && !task.archivedAt && !task.closedBy ? { bot, threadId: task.threadId } : null;
   };
 
@@ -368,7 +369,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     }));
     deps.routines()?.noteReport(run.id, { state: "posted", threadId: target.threadId, messageId: (posted ?? copies[0]!).id });
     deps.wrote(target.bot, target.threadId);
-    if (line.kind === "failure" || asks || (!settled.has(run.id) && routineRunNeedsReview(run))) store.patchTask(target.bot.id, target.threadId, { unread: true });
+    store.patchTask(target.bot.id, target.threadId, { unread: true });
     if (line.kind === "reply" && !recovered) deps.notify(asks ? "question" : "done", target.bot, target.threadId, `${run.routineName}: ${reply.question ?? (reply.text || widgets[0]?.text)}`, reply.question === undefined ? run : { ...run, pushLine: undefined });
     return true;
   };
@@ -540,7 +541,16 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     answeredIn(threadId: string, requestId: string): string {
       const owner = store.botByThread(threadId);
       const execution = owner && store.messagesFor(threadId).find((message) => message.card?.requestId === requestId && message.automation)?.automation?.executionThreadId;
-      return owner && execution && store.taskByThread(owner.id, execution) ? execution : threadId;
+      const origin = execution ? store.botByThread(execution) : null;
+      return origin && execution && store.taskByThread(origin.id, execution) ? execution : threadId;
+    },
+    /** A widget copy shown in another bot's chat is answered on the originating run. */
+    widgetAnsweredIn(threadId: string, messageId: string): { botId: string; threadId: string } | null {
+      const dest = store.botByThread(threadId);
+      const copy = dest && store.messagesFor(threadId).find((message) => message.id === messageId && message.kind === "widget" && message.automation?.copyOf);
+      const execution = copy?.automation?.executionThreadId;
+      const origin = execution ? store.botByThread(execution) : null;
+      return dest && origin && origin.id !== dest.id && execution && store.taskByThread(origin.id, execution) ? { botId: origin.id, threadId: execution } : null;
     },
   };
 }

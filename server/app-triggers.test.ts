@@ -106,10 +106,10 @@ describe("AppTriggerManager", () => {
   });
 
   it("runs an app event in isolation and sends its report to the chosen available conversation", async () => {
-    const options = { canChooseEventThread: (botId: string, id: string) => botId === "bot-1" && id === "orders" };
+    const options = { canChooseEventThread: (_botId: string, id: string) => id === "orders" || id === "chief-main" };
     const triggers = manager(options);
     const saved = await gmailTrigger(triggers);
-    await expect(triggers.update(saved.id, { preferredThreadId: "missing" })).rejects.toThrow("available conversation");
+    await expect(triggers.update(saved.id, { preferredThreadId: "missing" })).rejects.toThrow(/available conversation|open thread/);
     await triggers.update(saved.id, { preferredThreadId: "orders" });
     const restarted = manager(options);
     await restarted.runNow(saved.id);
@@ -120,9 +120,10 @@ describe("AppTriggerManager", () => {
     const reloaded = manager(options);
     expect(reloaded.snapshot().triggers[0]).toMatchObject({ lastReportedThreadId: "orders" });
     expect(reloaded.snapshot().triggers[0]?.preferredThreadId).toBeUndefined();
-    await reloaded.runNow(saved.id);
+    const plain = await reloaded.create({ botId: "bot-1", name: "Inbox watch", prompt: "Stay quiet when nothing changed.", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", filter: { from: "other.com", subject: "watch" } });
+    await reloaded.runNow(plain.id);
     await drain(reloaded);
-    expect(runsOf(saved.id).every((run) => run.resultsThreadId === "orders")).toBe(true);
+    expect(runsOf(plain.id).every((run) => run.resultsThreadId === undefined)).toBe(true);
   });
 
   it("rejects a concurrent duplicate before one event can queue two runs", async () => {

@@ -14,6 +14,8 @@ export interface WebhookRequestDefinition {
   payloadFilter?: Record<string, string>;
   /** Each run continues the webhook's previous run conversation. */
   sameConversation?: boolean;
+  destination?: string | null;
+  preferredThreadId?: string | null;
 }
 
 export type WebhookRequestOperation =

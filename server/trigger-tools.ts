@@ -8,6 +8,7 @@ import { canManage, type RosterMember } from "./peer-roster.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
+import { destinationOrMain } from "../shared/destination.ts";
 
 export const NO_SUCH_TRIGGER = "No trigger with that id belongs to this bot. Call trigger_info without trigger_id to see its ids.";
 
@@ -98,6 +99,8 @@ export function agentRoutine(routine: Routine, latestRun?: RoutineRun, botId?: s
     ...instructionsOf(routine.prompt, false, botId),
     continuity: routine.continuity === true,
     sameConversation: routine.sameConversation === true,
+    destination: destinationOrMain(routine),
+    ...(routine.resultsThreadId ? { resultsThreadId: routine.resultsThreadId } : {}),
     overlap: routine.overlap ?? "skip",
     runOnStartup: routine.runOnStartup === true,
     skippedRuns: routine.skippedRuns ?? 0,
@@ -127,6 +130,8 @@ export function agentWebhook(webhook: WebhookTrigger, latestRun?: RoutineRun, bo
     eventTypes: webhook.eventTypes ?? [],
     ...(webhook.payloadFilter ? { payloadFilter: webhook.payloadFilter } : {}),
     sameConversation: webhook.sameConversation === true,
+    destination: destinationOrMain(webhook),
+    ...(webhook.preferredThreadId ? { preferredThreadId: webhook.preferredThreadId } : {}),
     calls: webhook.deliveryCount,
     lastCalledAt: timestamp(webhook.lastReceivedAt),
     latestRun: latestRun ? agentRun(latestRun, botId) : null,
@@ -150,6 +155,8 @@ export function agentAppTrigger(trigger: AppTrigger, latestRun?: RoutineRun, bot
     filter: trigger.filter ?? {},
     event_config: trigger.config,
     sameConversation: trigger.sameConversation === true,
+    destination: destinationOrMain(trigger),
+    ...(trigger.preferredThreadId ? { preferredThreadId: trigger.preferredThreadId } : {}),
     enabled: trigger.enabled,
     runOn: trigger.runOn,
     eventsReceived: trigger.received,

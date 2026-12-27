@@ -12,6 +12,8 @@ import { readTriggerFile, writeTriggerFile } from "./trigger-storage.ts";
 import type { EventRouter } from "./routine-events.ts";
 import { schemaIssue, type JsonValue } from "./schema.ts";
 import { AUTHORITY, fromNote, fromNoteWith, webhookWho } from "./provenance-label.ts";
+import { savedDestination } from "../shared/destination.ts";
+import { applyEventDestination } from "./event-destination.ts";
 
 export type WebhookTriggerInput = z.input<typeof triggerInputSchema>;
 export type WebhookVerificationSample = z.output<typeof verificationSampleSchema>;
@@ -64,6 +66,7 @@ export interface WebhookManagerOptions {
   now?: () => number;
   emit?: (event: WebhookManagerEvent) => void;
   canChooseEventThread?: (botId: string, threadId: string) => boolean;
+  resolveEventThread?: (botId: string, preferredThreadId?: string | null, dest?: { destination?: string; webhookId?: string; webhookName?: string; id?: string; name?: string }) => string | undefined;
   botState: (botId: string) => "ready" | "busy" | "missing";
   enqueue: (input: {
     webhookId: string;
@@ -130,9 +133,9 @@ const triggerInputSchema = z.object({
   eventTypes: eventTypesSchema,
   payloadFilter: payloadFilterSchema.nullable().optional(),
   maxPendingRuns: maxPendingRunsSchema.nullable().optional(),
-  sameConversation: z.boolean().optional(),
+  sameConversation: z.boolean().optional(), destination: z.string().max(128).nullable().optional(), preferredThreadId: z.string().min(1).max(128).nullable().optional(),
 });
-const triggerPatchSchema = triggerInputSchema.partial().extend({ preferredThreadId: z.string().min(1).max(128).nullable().optional() });
+const triggerPatchSchema = triggerInputSchema.partial();
 const verificationSampleSchema = z.object({
   receivedAt: z.number().finite().nonnegative(),
   eventName: z.string().optional(),
@@ -156,7 +159,7 @@ const storedWebhookSchema = z.object({
   lastRunId: z.string().optional(),
   resultsThreadId: z.string().min(1).optional(),
   preferredThreadId: z.string().min(1).optional(),
-  lastReportedThreadId: z.string().min(1).optional(),
+  lastReportedThreadId: z.string().min(1).optional(), destination: z.string().min(1).optional(),
   deliveryCount: z.number().int().nonnegative(),
   verificationPending: z.boolean().optional(),
   verifiedAt: z.number().finite().nonnegative().optional(),
@@ -473,7 +476,8 @@ export class WebhookManager {
 
   create(input: JsonValue): CreatedWebhook {
     this.assertWritable();
-    const clean = cleanInput(parseTriggerInput(input));
+    const parsed = parseTriggerInput(input);
+    const clean = cleanInput(parsed);
     if (clean.automationId) {
       if (!this.options.router) fail(503, "Code routing unavailable");
       this.options.router.check(clean.automationId, clean.botId);
@@ -492,6 +496,7 @@ export class WebhookManager {
       updatedAt: now,
       deliveryCount: 0,
     };
+    applyEventDestination(trigger, parsed, this.options.canChooseEventThread, (message) => fail(400, message));
     this.webhooks.unshift(trigger);
     this.save();
     this.emit(trigger);
@@ -552,19 +557,18 @@ export class WebhookManager {
     });
     if (this.options.botState(clean.botId) === "missing") fail(400, "That MAUS no longer exists");
     if (clean.groupId) this.assertRoomMember(clean.botId, clean.groupId);
-    if (patch.preferredThreadId && (clean.groupId || !this.options.canChooseEventThread?.(clean.botId, patch.preferredThreadId))) fail(400, "Choose an available conversation belonging to this bot");
     if (clean.botId !== trigger.botId || clean.groupId) {
       delete trigger.lastReportedThreadId;
       delete trigger.resultsThreadId;
+      delete trigger.preferredThreadId; delete trigger.destination;
     }
-    if (patch.preferredThreadId) trigger.preferredThreadId = patch.preferredThreadId;
-    else if (patch.preferredThreadId === null || clean.botId !== trigger.botId || clean.groupId) delete trigger.preferredThreadId;
     Object.assign(trigger, clean, { updatedAt: this.now() });
+    applyEventDestination(trigger, patch, this.options.canChooseEventThread, (message) => fail(400, message));
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
     if (!clean.payloadFilter) delete trigger.payloadFilter;
     if (!clean.groupId) delete trigger.groupId;
     if (clean.maxPendingRuns === undefined) delete trigger.maxPendingRuns;
-    if (!clean.sameConversation) delete trigger.sameConversation;
+    if (!clean.sameConversation) delete trigger.sameConversation; if (!trigger.destination) delete trigger.destination;
     if (patch.enabled === false) {
       this.options.cancelQueued?.(trigger.id, "The webhook was paused before this delivery started");
     }
@@ -847,8 +851,9 @@ export class WebhookManager {
     const admitted = this.admit(trigger, event, byPerson, now);
     if ("receipt" in admitted) return admitted.receipt;
     const { deliveryId } = admitted;
-    const choice = trigger.preferredThreadId ?? trigger.lastReportedThreadId;
-    const preferred = choice && this.options.canChooseEventThread?.(trigger.botId, choice) ? choice : undefined;
+    const dest = { destination: savedDestination({ destination: trigger.destination, preferredThreadId: trigger.preferredThreadId }), webhookId: trigger.id, webhookName: trigger.name, id: trigger.id, name: trigger.name };
+    const preferred = this.options.resolveEventThread?.(trigger.botId, dest.destination, dest)
+      ?? (dest.destination && this.options.canChooseEventThread?.(trigger.botId, dest.destination) ? dest.destination : undefined);
     if (trigger.delivery === "post") {
       // Never fall through to a task run.
       if (!this.options.post) fail(503, "This server cannot post webhook messages to chat");

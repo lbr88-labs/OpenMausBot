@@ -128,7 +128,7 @@ it("reports each run into the main chat as the bot's own line, writes nothing fo
     expect(each.resultsThreadId).toBe(s.main);
     expect(saved.tasks.find((task: any) => task.threadId === each.threadId)).toMatchObject({ routineRunId: each.id, unread: false });
   }
-  expect(saved.tasks.find((task: any) => task.threadId === s.main).unread, "a report that needs nothing from the person leaves the chat out of To review").toBe(false);
+  expect(saved.tasks.find((task: any) => task.threadId === s.main).unread, "a delivered report marks the chat unread").toBe(true);
   const done = s.notified().filter((notification) => notification.kind === "done");
   expect(done).toEqual([expect.objectContaining({ threadId: s.main, body: "Inbox watch: Acme replied: they need the invoice by Friday." })]);
   expect(done[0], "a Run now is not a scheduled report").not.toHaveProperty("routine");
@@ -353,7 +353,7 @@ it("hands the chat's own session the newest report of each automation, however m
   expect((await s.messages(s.main)).findLast((message) => message.role === "bot" && message.kind === "text")?.text).toBe("Sent.");
 }, 120_000);
 
-it("reports an outside event's run into a chat of its own, not the main chat", async () => {
+it("reports an outside event's run into the owning bot's main chat", async () => {
   const s = await server();
   s.script([{ key: "lead", match: ["Draft a follow-up"], reply: "Drafted a follow-up for Ada.", repeat: true }]);
   const { webhook, credential } = await s.api("POST", "/api/webhooks", { name: "Sales form leads", prompt: "Draft a follow-up for the lead.", botId: s.bot.id }, 201);
@@ -363,24 +363,67 @@ it("reports an outside event's run into a chat of its own, not the main chat", a
   await s.settled(runId);
   await s.reported(runId, "posted");
   const done = await s.run(runId);
-  expect(done).toMatchObject({ webhookId: webhook.id, triggerSource: "webhook" });
-  expect(done.resultsThreadId).not.toBe(s.main);
-  expect(await s.lines()).toEqual([]);
-  expect(await s.lines(done.resultsThreadId)).toEqual([expect.objectContaining({ text: "Drafted a follow-up for Ada.", automation: expect.objectContaining({ trigger: "webhook", name: "Sales form leads" }) })]);
+  expect(done).toMatchObject({ webhookId: webhook.id, triggerSource: "webhook", resultsThreadId: s.main });
+  expect(await s.lines()).toEqual([expect.objectContaining({ text: "Drafted a follow-up for Ada.", automation: expect.objectContaining({ trigger: "webhook", name: "Sales form leads" }) })]);
   expect(s.toldOnlyReplyLeaves("lead")).toBe(true);
-  const leadNotices = s.notified().filter((notification) => notification.kind === "done" && notification.threadId === done.resultsThreadId);
+  const leadNotices = s.notified().filter((notification) => notification.kind === "done" && notification.threadId === s.main);
   expect(leadNotices, "an outside event's run is not a scheduled report").toEqual([expect.objectContaining({ body: "Sales form leads: Drafted a follow-up for Ada." })]);
   expect(leadNotices[0]).not.toHaveProperty("routine");
   const saved = await s.savedBot();
   expect(saved.threadId).toBe(s.main);
-  expect(saved.tasks.find((task: any) => task.threadId === done.resultsThreadId)).toMatchObject({ title: "Sales form leads · Results" });
+  expect(saved.tasks.some((task: any) => String(task.title).endsWith("· Results"))).toBe(false);
   expect(saved.tasks.find((task: any) => task.threadId === done.threadId)).toMatchObject({ routineRunId: runId });
+  expect(saved.tasks.find((task: any) => task.threadId === s.main)?.unread).toBe(true);
   const again = await fetch(credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "lead-2" }, body: JSON.stringify({ lead: "Bo" }) });
   const { runId: second } = await again.json() as any;
   await s.settled(second);
   await s.reported(second, "posted");
-  expect(await s.run(second)).toMatchObject({ resultsThreadId: done.resultsThreadId });
+  expect(await s.run(second)).toMatchObject({ resultsThreadId: s.main });
   expect(existsSync(join(s.dataDir, "room-plan.json"))).toBe(true);
+}, 120_000);
+
+it("copies a webhook run's show_widget card into the main chat and keeps a quiet webhook run quiet", async () => {
+  const s = await server();
+  const widget = { type: "Card", title: "Which lead next?", children: [{ type: "Row", children: ["Ada", "Bo"].map((label) => ({ type: "Button", label, onClickAction: { type: "lead", payload: { lead: label } } })) }, { type: "Form", onSubmitAction: { type: "lead.custom" }, children: [{ type: "Input", name: "custom", label: "Or type a reply" }, { type: "Button", label: "Send reply", submit: true }] }] };
+  s.script([
+    { key: "ask", match: ["Ask which lead"], reply: "A new lead arrived and I need you to pick who to follow up.", steps: [{ tool: "show_widget", arguments: { widget } }] },
+    { key: "quiet", match: ["Stay quiet"], reply: "NOTHING NEW" },
+  ]);
+  const ask = await s.api("POST", "/api/webhooks", { name: "Lead picker", prompt: "Ask which lead to follow up.", botId: s.bot.id }, 201);
+  const asked = await fetch(ask.credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "ask-1" }, body: JSON.stringify({ lead: "Ada" }) });
+  expect(asked.status).toBe(202);
+  const { runId } = await asked.json() as any;
+  await s.settled(runId);
+  await s.reported(runId, "posted");
+  expect(s.toldOnlyReplyLeaves("ask")).toBe(true);
+  const rows = (await s.messages(s.main)).filter((message) => message.automation);
+  expect(rows.map((row) => row.kind)).toEqual(["text", "widget"]);
+  expect(rows[1].widget.root.title).toBe("Which lead next?");
+  const quietHook = await s.api("POST", "/api/webhooks", { name: "Quiet watch", prompt: "Stay quiet when nothing changed.", botId: s.bot.id }, 201);
+  const quiet = await fetch(quietHook.credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "quiet-1" }, body: JSON.stringify({ ok: true }) });
+  const { runId: quietId } = await quiet.json() as any;
+  await s.settled(quietId);
+  await s.reported(quietId, "quiet");
+  expect((await s.messages(s.main)).filter((message) => message.automation?.runId === quietId)).toEqual([]);
+}, 120_000);
+
+it("delivers a webhook run into another bot's chat when that destination is configured", async () => {
+  const s = await server();
+  const { bot: chief } = await s.cli("new-bot", "--name", "MausBot");
+  const chiefChat = (chief.activeTaskId ?? chief.threadId ?? chief.mainThreadId) as string;
+  s.script([{ key: "lead", match: ["Draft a follow-up"], reply: "Drafted a follow-up for Ada." }], {
+    [chief.id]: [{ key: "idle", match: ["unused"], reply: "Idle." }],
+  });
+  const { webhook, credential } = await s.api("POST", "/api/webhooks", { name: "Sales form leads", prompt: "Draft a follow-up for the lead.", botId: s.bot.id }, 201);
+  await s.api("PATCH", `/api/webhooks/${webhook.id}`, { preferredThreadId: chiefChat });
+  const response = await fetch(credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "cross-1" }, body: JSON.stringify({ lead: "Ada" }) });
+  expect(response.status).toBe(202);
+  const { runId } = await response.json() as any;
+  await s.settled(runId);
+  await s.reported(runId, "posted");
+  expect(await s.run(runId)).toMatchObject({ resultsThreadId: chiefChat, botId: s.bot.id });
+  expect(await s.lines()).toEqual([]);
+  expect(await s.lines(chiefChat)).toEqual([expect.objectContaining({ text: "Drafted a follow-up for Ada.", automation: expect.objectContaining({ name: "Sales form leads" }) })]);
 }, 120_000);
 
 it("still reports the person's own failed turn in a chat a run once continued", async () => {

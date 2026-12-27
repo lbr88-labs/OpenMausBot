@@ -89,7 +89,7 @@ export interface Routine extends RoutineTroubleCode {
   warning?: string;
   heldFor?: RoutineHoldCause;
   sourceThreadId?: string; computer?: RoutineComputer;
-  resultsThreadId?: string;
+  destination?: string; resultsThreadId?: string;
   lastReportedThreadId?: string;
   installedPackage?: RoutinePackageStamp;
   nextRunAt: number | null;
@@ -180,7 +180,7 @@ export interface RoutineInput {
   runOnStartup?: boolean; pushLine?: string | null; misfire?: "skip" | "catch_up" | null; catchUpMaxMinutes?: number | null;
   checks?: RoutineCheck[] | null; accounts?: RoutineCheckAccounts | null; access?: RoutineAccess | null; deliver?: RoutineDelivery | null;
   script?: RoutineScriptInput | null;
-  resultsThreadId?: string | null; computer?: RoutineComputer | null;
+  resultsThreadId?: string | null; computer?: RoutineComputer | null; destination?: string | null;
 }
 
 export type { RoutineCheckResult, RoutineChecks } from "./routine-check-types.ts";
@@ -200,7 +200,7 @@ export interface RoutineManagerOptions {
   rememberReportedThread?: boolean;
   rememberEventReport?: (run: RoutineRun, threadId: string) => void;
   resolveResultsThread?: (routine: Routine, forceNew: boolean) => { threadId: string; main?: true; previous?: true } | undefined;
-  eventResultsThread?: (event: { webhookId: string; webhookName: string; botId: string; eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person" }) => string | undefined;
+  eventResultsThread?: (event: { webhookId: string; webhookName: string; botId: string; eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person"; destination?: string; preferredThreadId?: string }) => string | undefined;
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
   discardResultsThread?: (botId: string, threadId: string) => void;
   startTurn: (
@@ -353,7 +353,7 @@ export class RoutineManager {
     if (!this.frozenPending) return;
     for (const routine of this.routines) {
       if (routine.target === "bot" && routine.resultsThreadId !== undefined &&
-        this.options.frozenResultsThread?.(routine.botId, routine.resultsThreadId)) delete routine.resultsThreadId;
+        this.options.frozenResultsThread?.(routine.botId, routine.resultsThreadId)) { delete routine.resultsThreadId; delete routine.destination; }
     }
     this.frozenPending = false;
     this.saveLater();
@@ -528,7 +528,7 @@ export class RoutineManager {
       createdAt: at,
       updatedAt: at,
     };
-    const discardResults = applyResultsInput(this.options, routine, input.resultsThreadId);
+    const discardResults = applyResultsInput(this.options, routine, input.destination !== undefined ? input.destination : input.resultsThreadId);
     this.commitMutation(() => {
       this.routines.unshift(routine);
       if (request) this.rememberRoutineRequest(request, routine.id, at);
@@ -593,18 +593,19 @@ export class RoutineManager {
     }
     const destination = { ...routine, ...clean };
     if (destination.botId !== routine.botId) delete destination.resultsThreadId;
-    const discardResults = applyResultsInput(this.options, destination, patch.resultsThreadId);
+    const discardResults = applyResultsInput(this.options, destination, patch.destination !== undefined ? patch.destination : patch.resultsThreadId);
     let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined, clearedLent: RoutineRun[] = [];
     this.commitMutation(() => {
       if (routine.botId !== clean.botId || routine.target !== clean.target) delete routine.lastReportedThreadId;
       Object.assign(routine, clean, {
         resultsThreadId: destination.resultsThreadId,
+        destination: destination.destination,
         nextRunAt,
         // updatedAt doubles as the confirmation cards' optimistic revision: keep it monotonic within one ms.
         updatedAt: Math.max(now, routine.updatedAt + 1),
       });
       if (patch.enabled !== undefined) delete routine.heldFor;
-      for (const key of ["botIds", "maxAiRunsPerDay", "mentions", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "pushLine", "accounts", "access", "deliver", "computer", "useLentComputer", "misfire", "catchUpMaxMinutes"] as const) if (!clean[key]) delete routine[key]; const noLent = routine.sourceThreadId !== undefined || routine.installedPackage !== undefined; if (noLent) delete routine.useLentComputer; if (clean.useLentComputer !== true || !clean.enabled || noLent) clearedLent = clearQueuedLent(this.runs, routine.id);
+      for (const key of ["botIds", "maxAiRunsPerDay", "mentions", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "pushLine", "accounts", "access", "deliver", "computer", "useLentComputer", "misfire", "catchUpMaxMinutes", "destination"] as const) if (!clean[key] && key !== "destination") delete routine[key]; if (!routine.destination) delete routine.destination; const noLent = routine.sourceThreadId !== undefined || routine.installedPackage !== undefined; if (noLent) delete routine.useLentComputer; if (clean.useLentComputer !== true || !clean.enabled || noLent) clearedLent = clearQueuedLent(this.runs, routine.id);
       if (!codeFirst(clean)) for (const key of ["checks", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt"] as const) delete routine[key];
       if (!clean.checks) delete routine.checks;
       if (!clean.script) delete routine.script;
