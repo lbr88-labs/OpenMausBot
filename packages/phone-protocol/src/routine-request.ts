@@ -66,6 +66,8 @@ export interface RoutineRequestDefinition {
   runOnStartup?: boolean;
   /** Each run continues the conversation the run before worked in. */
   sameConversation?: boolean;
+  destination?: string | null;
+  resultsThreadId?: string | null;
   /** Runs on each tick with no AI; only its `send` starts a run. Shown whole on the card the person approves. */
   script?: RoutineScript;
 }

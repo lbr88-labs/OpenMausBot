@@ -37,6 +37,7 @@ export interface AppTriggerHostDeps {
   /** Where webhook addresses start: this computer's receiver, or the workspace's public address. */
   webhookBase: () => string;
   canChooseEventThread?: (botId: string, threadId: string) => boolean;
+  resolveEventThread?: (botId: string, preferredThreadId?: string | null, dest?: { destination?: string; webhookId?: string; webhookName?: string; id?: string; name?: string }) => string | undefined;
   botState: (botId: string) => "ready" | "busy" | "missing";
   timeZone: () => string;
   visibleBot: (auth: RequestAuth, botId: string) => boolean;
@@ -78,7 +79,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     broker,
     service,
     connectedApps: deps.connectedApps,
-    botState: deps.botState, canChooseEventThread: deps.canChooseEventThread,
+    botState: deps.botState, canChooseEventThread: deps.canChooseEventThread, resolveEventThread: deps.resolveEventThread,
     accountLimit: (botId, app) => accountLimit(deps.store.bot(botId)?.connectorScopes, app),
     runs: {
       enqueue: (input) => deps.routines().enqueueWebhook(input),
@@ -141,6 +142,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(body.config && typeof body.config === "object" ? { config: body.config as Record<string, unknown> } : {}),
           ...(body.runOn === "cloud" ? { runOn: "cloud" as const } : {}),
           ...(body.sameConversation === true ? { sameConversation: true } : {}),
+          ...(typeof body.destination === "string" ? { destination: body.destination } : {}),
+          ...(typeof body.preferredThreadId === "string" ? { preferredThreadId: body.preferredThreadId } : {}),
         });
         return json(res, 201, { trigger });
       }
@@ -155,6 +158,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
         const body = (await readBody(req)) as Record<string, unknown>;
         const patch: AppTriggerPatch = {
           ...(typeof body.preferredThreadId === "string" || body.preferredThreadId === null ? { preferredThreadId: body.preferredThreadId } : {}),
+          ...(typeof body.destination === "string" || body.destination === null ? { destination: body.destination } : {}),
           ...(typeof body.name === "string" ? { name: body.name } : {}),
           ...(typeof body.prompt === "string" ? { prompt: body.prompt } : {}),
           ...(body.runOn === "maus" || body.runOn === "cloud" ? { runOn: body.runOn } : {}),

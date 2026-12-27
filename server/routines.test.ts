@@ -993,13 +993,17 @@ describe("persistent routine results destinations", () => {
     const h = harness();
     const visible = new Map([["chosen", "maus-1"], ["foreign", "maus-2"]]);
     let created = 0;
-    h.options.isResultsThread = (botId, threadId) => visible.get(threadId) === botId;
+    h.options.isResultsThread = (_botId, threadId) => visible.has(threadId);
     h.options.resolveResultsThread = (routine, forceNew) => {
-      if (!forceNew && visible.get(routine.resultsThreadId ?? "") === routine.botId) return { threadId: routine.resultsThreadId! };
-      if (!forceNew && !routine.resultsThreadId && routine.sourceThreadId === "trusted-source") return undefined;
-      const id = `results-${++created}`;
-      visible.set(id, routine.botId);
-      return { threadId: id };
+      const saved = routine.destination ?? routine.resultsThreadId;
+      if (!forceNew && saved === "results") {
+        const id = `results-${++created}`;
+        visible.set(id, routine.botId);
+        return { threadId: id, previous: true };
+      }
+      if (!forceNew && visible.has(saved ?? "")) return { threadId: saved! };
+      if (!forceNew && !saved && routine.sourceThreadId === "trusted-source") return undefined;
+      return { threadId: "main-chat", main: true };
     };
     return { ...h, visible, created: () => created };
   }
@@ -1020,30 +1024,31 @@ describe("persistent routine results destinations", () => {
     complete(h, "thread-1");
     const second = h.manager.runNow(routine.id)!;
     await h.manager.tick();
-    expect(first.resultsThreadId).toBe("results-1");
+    expect(first.resultsThreadId).toBe("main-chat");
     expect(second.resultsThreadId).toBe(first.resultsThreadId);
-    expect(h.created()).toBe(1);
+    expect(h.created()).toBe(0);
     expect(h.started).toEqual([
       { botId: "maus-1", threadId: "thread-1", prompt: routineTurn(routine.id, "Daily report", "Write a fresh report", "manual") },
       { botId: "maus-1", threadId: "thread-2", prompt: routineTurn(routine.id, "Daily report", "Write a fresh report", "manual") },
     ]);
     complete(h, "thread-2");
     const loaded = new RoutineManager(h.options);
-    expect(loaded.listRoutines()[0]?.resultsThreadId).toBe(first.resultsThreadId);
+    expect(loaded.listRoutines()[0]?.resultsThreadId).toBeUndefined();
     expect(loaded.listRuns().every((run) => run.resultsThreadId === first.resultsThreadId)).toBe(true);
   });
 
   it("validates choices, preserves omitted updates, and explicitly creates a new dedicated destination", () => {
     const h = resultsHarness();
-    for (const resultsThreadId of ["foreign", "internal", " ", 42]) {
-      expect(() => h.manager.create({ ...input(), resultsThreadId } as any)).toThrow(/visible results thread/);
+    for (const resultsThreadId of ["internal", " ", 42]) {
+      expect(() => h.manager.create({ ...input(), resultsThreadId } as any)).toThrow(/open thread|visible results thread/);
     }
     const routine = h.manager.create({ ...input(), resultsThreadId: "chosen" });
     const first = h.manager.runNow(routine.id)!;
     expect(h.manager.update(routine.id, { name: "Renamed" })?.resultsThreadId).toBe("chosen");
-    expect(() => h.manager.update(routine.id, { resultsThreadId: "foreign" })).toThrow(/visible results thread/);
+    expect(h.manager.update(routine.id, { resultsThreadId: "foreign" })?.resultsThreadId).toBe("foreign");
+    expect(h.manager.update(routine.id, { resultsThreadId: "chosen" })?.resultsThreadId).toBe("chosen");
     const updated = h.manager.update(routine.id, { resultsThreadId: null })!;
-    expect(updated.resultsThreadId).toBe("results-1");
+    expect(updated.resultsThreadId).toBeUndefined();
     expect(h.manager.listRuns().find((run) => run.id === first.id)?.resultsThreadId).toBe("chosen");
     expect(h.manager.update(routine.id, { botId: "maus-2" })?.resultsThreadId).toBeUndefined();
   });
@@ -1064,7 +1069,7 @@ describe("persistent routine results destinations", () => {
       expect(() => h.manager.create({ ...input(), resultsThreadId: null })).toThrow();
       expect(h.manager.listRoutines()).toEqual([]);
     }
-    expect(discard).toHaveBeenCalledExactlyOnceWith("maus-1", "results-1");
+    expect(discard).not.toHaveBeenCalled();
     expect(h.visible.has("results-1")).toBe(false);
     expect(h.visible.has("chosen")).toBe(true);
   });
@@ -1106,9 +1111,7 @@ describe("persistent routine results destinations", () => {
       expect(h.failed).toEqual([]);
       expect(observations).toEqual([]);
       expect(h.started).toEqual([]);
-      const allocated = destination === "new" || destination === "deleted";
-      if (allocated) expect(discard).toHaveBeenCalledExactlyOnceWith("maus-1", "results-1");
-      else expect(discard).not.toHaveBeenCalled();
+      expect(discard).not.toHaveBeenCalled();
       expect(h.visible.has("results-1")).toBe(false);
       expect(h.visible.has("chosen")).toBe(destination !== "deleted");
 
@@ -1119,8 +1122,8 @@ describe("persistent routine results destinations", () => {
       const [run] = h.manager.listRuns();
       expect(h.manager.listRuns()).toHaveLength(1);
       expect(run).toMatchObject({ status: trigger === "missed" ? "missed" : "queued" });
-      expect(run?.resultsThreadId).toBe(allocated ? "results-2" : destination === "chosen" ? "chosen" : undefined);
-      expect(h.created()).toBe(allocated ? 2 : 0);
+      expect(run?.resultsThreadId).toBe(destination === "chosen" ? "chosen" : destination === "deleted" ? "main-chat" : destination === "trusted" ? undefined : "main-chat");
+      expect(h.created()).toBe(0);
       // A scheduled retry lands behind the still-busy bot, so the queued receipt publishes for creation and for its deferral stamp.
       expect(h.changed).toHaveLength(trigger === "schedule" ? 2 : 1);
       if (trigger === "schedule") expect(h.changed.at(-1)).toMatchObject({ id: run!.id, deferredAt: due });
@@ -1160,12 +1163,8 @@ describe("persistent routine results destinations", () => {
     expect(h.manager.listRuns()).toEqual([]);
     expect(h.emitted).toEqual([]);
     expect(h.changed).toEqual([]);
-    expect(discard.mock.calls).toEqual([["maus-1", "results-1"], ["maus-1", "results-2"]]);
-    expect(h.visible.has("results-1")).toBe(true);
-    expect(h.visible.has("results-2")).toBe(false);
-    expect(logged).toHaveBeenCalledExactlyOnceWith(
-      "routine: could not discard uncommitted results thread", expect.objectContaining({ message: "cleanup failed" }),
-    );
+    expect(discard.mock.calls).toEqual([]);
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it("retains trusted legacy chat reporting, while null overrides it and runNow does not rebind a chosen thread", () => {
@@ -1175,8 +1174,10 @@ describe("persistent routine results destinations", () => {
     expect(h.created()).toBe(0);
     const updated = h.manager.update(routine.id, { resultsThreadId: null })!;
     const run = h.manager.runNow(routine.id, request("run_now", "invoking-source"))!;
-    expect(run).toMatchObject({ resultsThreadId: updated.resultsThreadId, sourceThreadId: "invoking-source" });
-    expect(h.manager.listRoutines()[0]).toMatchObject({ resultsThreadId: updated.resultsThreadId, sourceThreadId: "trusted-source" });
+    expect(updated.resultsThreadId).toBeUndefined();
+    expect(run).toMatchObject({ resultsThreadId: "main-chat", sourceThreadId: "invoking-source" });
+    expect(h.manager.listRoutines()[0]).toMatchObject({ sourceThreadId: "trusted-source" });
+    expect(h.manager.listRoutines()[0]?.resultsThreadId).toBeUndefined();
   });
 
   it("keeps a first chat-invoked run's source override separate from the future destination", () => {
@@ -1187,7 +1188,7 @@ describe("persistent routine results destinations", () => {
     expect(first.resultsThreadId).toBeUndefined();
     expect(h.created()).toBe(0);
     expect(h.manager.listRoutines()[0]?.sourceThreadId).toBeUndefined();
-    expect(h.manager.runNow(routine.id)?.resultsThreadId).toBe("results-1");
+    expect(h.manager.runNow(routine.id)?.resultsThreadId).toBe("main-chat");
   });
 
   it("reports into the main thread each run finds and never saves it on the routine", async () => {
@@ -1247,9 +1248,9 @@ describe("persistent routine results destinations", () => {
     await h.manager.tick();
     h.visible.delete("chosen");
     const second = h.manager.runNow(routine.id)!;
-    expect(second.resultsThreadId).toBe("results-1");
+    expect(second.resultsThreadId).toBe("main-chat");
     expect(h.manager.listRuns().find((run) => run.id === first.id)).toMatchObject({ status: "running", resultsThreadId: "chosen" });
-    expect(h.manager.listRoutines()[0]?.resultsThreadId).toBe("results-1");
+    expect(h.manager.listRoutines()[0]?.resultsThreadId).toBeUndefined();
   });
 
   it("runs a bot routine inside the conversation it reports to when asked", async () => {

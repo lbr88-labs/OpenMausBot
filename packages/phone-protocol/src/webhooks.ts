@@ -37,10 +37,12 @@ export interface WebhookTrigger {
   /** Unfinished runs this webhook may hold before new deliveries get 429.
    * Absent means the default (3). */
   maxPendingRuns?: number;
-  /** Each run continues this webhook's previous run conversation instead of starting a new one. */
+  /** Legacy pin; `destination` is the routing field. */
   preferredThreadId?: string;
   lastReportedThreadId?: string;
   sameConversation?: boolean;
+  /** Where reports land: unset or `main` follows this bot's live main chat; `results` uses a dedicated Results chat; a bot id follows that bot's live main chat; a thread id pins that chat. */
+  destination?: string;
 }
 
 export interface WebhookTriggerInput {
@@ -60,6 +62,8 @@ export interface WebhookTriggerInput {
   /** 1–50; `null` goes back to the default. */
   maxPendingRuns?: number | null;
   sameConversation?: boolean;
+  destination?: string | null;
+  preferredThreadId?: string | null;
 }
 
 export interface WebhookVerificationSample {

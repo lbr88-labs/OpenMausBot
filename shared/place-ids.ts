@@ -57,7 +57,7 @@ const ownIdIn = (key: PlaceKey) => (id: string): string => (placeKeyOf(id) === k
  * of them). Only these are rewritten, and never inside what anyone wrote or a card's own data (WRITTEN): a message that
  * starts with "cloud:" stays as written, and a key a bot or a routine chose is never taken for an id. */
 const ID_KEYS = new Set(["botId", "threadId", "mainThreadId", "fromBotId", "fromThreadId", "withBotId", "busyBotId", "waitingForBotId", "fallbackBotId", "botIds", "threadIds",
-  "resultsThreadId", "sourceThreadId"]);
+  "resultsThreadId", "sourceThreadId", "preferredThreadId"]);
 const idKey = (key: string | null): boolean => key !== null && ID_KEYS.has(key);
 /** A picture of My Cloud's this page shows by its address: a bot's own avatar. */
 const FILE_URL_KEYS = new Set(["avatarUrl"]);

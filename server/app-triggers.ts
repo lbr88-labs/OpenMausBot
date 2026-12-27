@@ -25,6 +25,7 @@ import type { EventRouter } from "./routine-events.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { DATA_DIR } from "./config.ts";
 import type { RoutineRunOn } from "./routines.ts";
+import { isReservedDestination, savedDestination } from "../shared/destination.ts";
 
 export const DEFAULT_MAX_PENDING_RUNS = 3;
 const MAX_ATTEMPTS = 2_000;
@@ -61,6 +62,7 @@ export interface AppTriggerManagerOptions {
   service: () => { available: true } | { available: false; reason: "self-hosted" | "unavailable" | "off" };
   connectedApps: () => Promise<ConnectedApps>;
   canChooseEventThread?: (botId: string, threadId: string) => boolean;
+  resolveEventThread?: (botId: string, preferredThreadId?: string | null, dest?: { destination?: string; webhookId?: string; webhookName?: string; id?: string; name?: string }) => string | undefined;
   botState: (botId: string) => "ready" | "busy" | "missing";
   /** The account ids of an app a bot may use, from its Access settings; undefined when it may use every account. */
   accountLimit?: (botId: string, app: string) => string[] | undefined;
@@ -111,6 +113,7 @@ const storedSchema = z.object({
   preferredThreadId: z.string().min(1).optional(),
   lastReportedThreadId: z.string().min(1).optional(),
   sameConversation: z.boolean().optional().catch(undefined),
+  destination: z.string().min(1).optional().catch(undefined),
   received: z.number().int().nonnegative(),
   filtered: z.number().int().nonnegative(),
   skipped: skippedSchema.optional().catch(undefined),
@@ -156,12 +159,15 @@ export interface AppTriggerInput {
   verificationPending?: boolean;
   sourceThreadId?: string;
   sameConversation?: boolean;
+  destination?: string | null;
+  preferredThreadId?: string | null;
   /** Another server's automation, made here under its own id. */
   id?: string;
 }
 
 export interface AppTriggerPatch {
   preferredThreadId?: string | null;
+  destination?: string | null;
   name?: string;
   prompt?: string;
   runOn?: RoutineRunOn;
@@ -171,6 +177,25 @@ export interface AppTriggerPatch {
   sameConversation?: boolean;
   /** Undo: the config exactly as it was saved, filter already folded in. */
   restoreConfig?: Record<string, unknown>;
+}
+
+function applyAppDestination(
+  trigger: { botId: string; destination?: string; preferredThreadId?: string },
+  patch: { destination?: string | null; preferredThreadId?: string | null },
+  options: Pick<AppTriggerManagerOptions, "canChooseEventThread">,
+) {
+  const asked = patch.destination !== undefined ? patch.destination : patch.preferredThreadId;
+  if (asked === undefined) return;
+  if (asked === null || asked.trim() === "" || asked.trim() === "main") {
+    delete trigger.destination;
+    delete trigger.preferredThreadId;
+    return;
+  }
+  const destination = asked.trim();
+  if (!options.canChooseEventThread?.(trigger.botId, destination)) throw new AppTriggerError("Choose main, results, a bot, or an open thread");
+  trigger.destination = destination;
+  if (!isReservedDestination(destination)) trigger.preferredThreadId = destination;
+  else delete trigger.preferredThreadId;
 }
 
 const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -305,6 +330,7 @@ export class AppTriggerManager {
       ...(input.sameConversation ? { sameConversation: true } : {}),
       received: 0, filtered: 0, createdAt: now, updatedAt: now,
     };
+    applyAppDestination(trigger, input, this.options);
     await this.exclusive(async () => {
       if (this.triggers.some((candidate) => candidate.id === trigger.id)) throw new AppTriggerError("An automation with this id already exists.", 409);
       const duplicate = this.triggers.find((trigger) => trigger.enabled && trigger.botId === input.botId && trigger.event === type.slug &&
@@ -373,9 +399,7 @@ export class AppTriggerManager {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
         if (refusal) throw new AppTriggerError(refusal, 409);
       }
-      if (patch.preferredThreadId && !this.options.canChooseEventThread?.(trigger.botId, patch.preferredThreadId)) throw new AppTriggerError("Choose an available conversation belonging to this bot");
-      if (patch.preferredThreadId) trigger.preferredThreadId = patch.preferredThreadId;
-      else if (patch.preferredThreadId === null) delete trigger.preferredThreadId;
+      applyAppDestination(trigger, patch, this.options);
       const previous = trigger.remote.triggerId;
       const previousConfig = JSON.stringify(trigger.config);
       Object.assign(trigger, {
@@ -397,7 +421,7 @@ export class AppTriggerManager {
           await this.bind(trigger);
           await this.release(previous);
         }
-        if (Object.keys(patch).some((key) => key !== "preferredThreadId")) await this.applyEnabled(trigger.remote.triggerId);
+        if (Object.keys(patch).some((key) => key !== "preferredThreadId" && key !== "destination")) await this.applyEnabled(trigger.remote.triggerId);
       } catch (error) {
         this.markRemoteFailure(trigger, error);
       }
@@ -409,7 +433,8 @@ export class AppTriggerManager {
   }
 
   private resultsThreadId(trigger: AppTrigger): string | undefined {
-    const id = trigger.preferredThreadId ?? trigger.lastReportedThreadId;
+    if (this.options.resolveEventThread) return this.options.resolveEventThread(trigger.botId, savedDestination(trigger), trigger);
+    const id = trigger.preferredThreadId;
     return id && this.options.canChooseEventThread?.(trigger.botId, id) ? id : undefined;
   }
 

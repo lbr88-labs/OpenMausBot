@@ -9,28 +9,34 @@ function world(writer: string, cloud = true, earlier: ReturnType<AutomationDesti
   const opened: Array<[string, string]> = [];
   let made = 0;
   const store = {
-    bot: () => ({ id: "bot" }),
+    bot: (id = "bot") => id === "bot" || id === "other" ? { id } : null,
+    botByThread: (threadId: string) => tasks.has(threadId) || threadId === "main" || threadId === "later-main" || threadId === "other-main" ? { id: threadId === "other-main" ? "other" : "bot" } : null,
     createTask: (_botId: string, title: string, ...rest: unknown[]) => { const task = { threadId: `made-${++made}`, title }; tasks.set(task.threadId, task); (rest[6] as ((made: { threadId: string }) => void) | undefined)?.(task); return task; },
     messagesFor: () => [],
-    taskByThread: (_botId: string, threadId: string) => tasks.get(threadId),
+    taskByThread: (_botId: string, threadId: string) => threadId === "main" ? { threadId: "main", title: "Main" } : threadId === "later-main" ? { threadId: "later-main", title: "Later" } : threadId === "other-main" ? { threadId: "other-main", title: "Other" } : tasks.get(threadId),
   } as unknown as AutomationDestinationDeps["store"];
-  const destinations = createAutomationDestinations({ store, mainThread: () => "main", runs: () => earlier,
+  let main = "main";
+  const destinations = createAutomationDestinations({ store, mainThread: (botId) => botId === "other" ? "other-main" : main, runs: () => earlier,
     cloud: cloud ? { owner: "owner", opener: () => writer, reportFromOthers: () => false, opened: (threadId, person) => { opened.push([threadId, person]); } } : null });
-  return { destinations, opened, tasks };
+  return { destinations, opened, tasks, setMain: (threadId: string) => { main = threadId; } };
 }
 const routine = { id: "r", name: "Daily", botId: "bot", resultsThreadId: "person-chat" } as Routine;
 
 describe("personal routine report destinations", () => {
   const automatic = { ...routine, resultsThreadId: undefined };
-  it("finds this bot and routine’s last posted report across quiet and unrelated runs", () => {
+  it("follows the bot's live main chat and ignores a remembered last report", () => {
     const report = { state: "posted" as const, threadId: "person-chat", messageId: "message" };
-    const { destinations } = world("owner", false, [
+    const w = world("owner", false, [
       { routineId: "r", botId: "bot", report: { state: "quiet" } },
       { routineId: "other", botId: "bot", report: { ...report, threadId: "wrong" } },
       { routineId: "r", botId: "other", report: { ...report, threadId: "wrong" } },
       { routineId: "r", botId: "bot", report },
     ]);
-    expect(destinations.routine(automatic, false)).toEqual({ threadId: "person-chat", previous: true });
+    const remembered = { ...automatic, lastReportedThreadId: "person-chat" };
+    expect(w.destinations.routine(remembered, false)).toEqual({ threadId: "main", main: true });
+    w.tasks.set("later-main", { threadId: "later-main", title: "Later" });
+    w.setMain("later-main");
+    expect(w.destinations.routine(remembered, false)).toEqual({ threadId: "later-main", main: true });
   });
 
   it("uses a saved choice first and falls back when the last thread is closed or missing", () => {
@@ -42,6 +48,16 @@ describe("personal routine report destinations", () => {
     tasks.delete("person-chat");
     expect(destinations.routine(remembered, false)).toEqual({ threadId: "main", main: true });
     expect(destinations.routine(automatic, false)).toEqual({ threadId: "main", main: true });
+  });
+
+  it("resolves results, another bot, and a pinned thread from one destination field", () => {
+    const w = world("owner", false);
+    expect(w.destinations.routine({ ...routine, resultsThreadId: undefined, destination: "results" }, false)).toEqual({ threadId: "made-1", previous: true });
+    expect(w.destinations.routine({ ...routine, resultsThreadId: undefined, destination: "other" }, false)).toEqual({ threadId: "other-main", main: true });
+    expect(w.destinations.routine({ ...routine, destination: "person-chat" }, false)).toEqual({ threadId: "person-chat" });
+    expect(w.destinations.canChooseDestination("bot", "results")).toBe(true);
+    expect(w.destinations.canChooseDestination("bot", "other")).toBe(true);
+    expect(w.destinations.canChooseDestination("bot", "other-main")).toBe(true);
   });
 });
 
@@ -64,19 +80,38 @@ describe("where an automation reports on a Cloud", () => {
 describe("where an outside event reports on a desktop or self-hosted home", () => {
   const event = { webhookId: "w", webhookName: "Hook", botId: "bot" };
 
-  it("opens a chat of its own instead of piling into the main chat", () => {
+  it("reports into the owning bot's main chat", () => {
     const w = world("owner", false);
-    expect(w.destinations.event(event)).toBe("made-1");
-    expect(w.tasks.get("made-1")).toMatchObject({ title: "Hook · Results" });
+    expect(w.destinations.event(event)).toBe("main");
+    expect(w.tasks.has("made-1")).toBe(false);
   });
 
-  it("keeps using that chat for the webhook's later runs", () => {
+  it("does not keep an older Results chat for later runs", () => {
     const w = world("owner", false, [{ routineId: "w", webhookId: "w", botId: "bot", resultsThreadId: "hook-chat" }]);
-    expect(w.destinations.event(event)).toBe("hook-chat");
+    expect(w.destinations.event(event)).toBe("main");
+    expect(w.destinations.eventThread("bot", null)).toBe("main");
   });
 
-  it("moves off a person's chat that an older run reported into", () => {
-    const w = world("owner", false, [{ routineId: "w", webhookId: "w", botId: "bot", resultsThreadId: "person-chat" }]);
-    expect(w.destinations.event(event)).toBe("made-1");
+  it("follows a new main chat on the next delivery", () => {
+    const w = world("owner", false);
+    w.tasks.set("later-main", { threadId: "later-main", title: "Later" });
+    w.setMain("later-main");
+    expect(w.destinations.event(event)).toBe("later-main");
+    expect(w.destinations.eventThread("bot")).toBe("later-main");
+    expect(w.destinations.eventThread("bot", "main")).toBe("later-main");
+    expect(w.destinations.eventThread("other", "other-main")).toBe("other-main");
+  });
+
+  it("lets a preferred thread on another bot be chosen", () => {
+    const { destinations } = world("owner", false);
+    expect(destinations.canChooseEventThread("bot", "other-main")).toBe(true);
+    expect(destinations.isAvailable("bot", "other-main")).toBe(true);
+  });
+
+  it("routes results and another bot from destination", () => {
+    const w = world("owner", false);
+    expect(w.destinations.event({ ...event, destination: "results" })).toBe("made-1");
+    expect(w.destinations.event({ ...event, destination: "other" })).toBe("other-main");
+    expect(w.destinations.eventThread("bot", null, { destination: "other" })).toBe("other-main");
   });
 });

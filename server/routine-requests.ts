@@ -354,6 +354,7 @@ function normalizeDefinition(input: RoutineToolDefinitionInput, now: number, own
     ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(input.runOnStartup === true ? { runOnStartup: true } : {}),
     ...(input.script ? { script: requestScript(input.script, undefined, input.schedule.type === "event") } : {}),
+    ...(input.destination !== undefined ? { destination: input.destination } : input.resultsThreadId !== undefined ? { destination: input.resultsThreadId } : {}),
   };
 }
 
@@ -370,6 +371,8 @@ function normalizeChanges(input: RoutineToolChangesInput, now: number, ownEngine
   if (input.overlap !== undefined) changes.overlap = input.overlap;
   if (input.runOnStartup !== undefined) changes.runOnStartup = input.runOnStartup === true;
   if (input.script !== undefined) changes.script = input.script === null ? null : requestScript(input.script, kept, eventOnly);
+  if (input.destination !== undefined) changes.destination = input.destination;
+  else if (input.resultsThreadId !== undefined) changes.destination = input.resultsThreadId;
   return changes;
 }
 
@@ -692,6 +695,7 @@ function inputFromDefinition(definition: RoutineRequestDefinition, botId: string
     ...(definition.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(definition.runOnStartup ? { runOnStartup: true } : {}),
     ...(definition.script ? { script: definition.script } : {}),
+    ...(definition.destination !== undefined ? { destination: definition.destination, resultsThreadId: definition.destination } : {}),
   };
 }
 
@@ -712,6 +716,10 @@ function updateFromChanges(
   if (changes.overlap !== undefined) patch.overlap = changes.overlap;
   if (changes.runOnStartup !== undefined) patch.runOnStartup = changes.runOnStartup;
   if (changes.script !== undefined) patch.script = changes.script;
+  if (changes.destination !== undefined) {
+    patch.destination = changes.destination;
+    patch.resultsThreadId = changes.destination;
+  }
   return patch;
 }
 
@@ -877,6 +885,7 @@ function routineSnapshot(routine: Routine, enabledOnly = false, deleting = false
     ...(!enabledOnly && routine.target === "room-goal" ? { target: "room-goal" as const } : {}),
     ...(!enabledOnly && routine.groupId ? { groupId: routine.groupId } : {}),
     ...(!enabledOnly && routine.resultsThreadId ? { resultsThreadId: routine.resultsThreadId } : {}),
+    ...(!enabledOnly && routine.destination ? { destination: routine.destination } : {}),
   };
   return storedSnapshotSchema.safeParse(snapshot).success ? snapshot : undefined;
 }

@@ -116,6 +116,7 @@ const TRIGGER_FIELDS_SCHEMA = {
   max_ai_runs_per_day: { type: "integer", minimum: 1, maximum: 1_440, description: "Daily cap on the AI runs its checks start, 1 to 1,440." },
   clear_timeout: { type: "boolean", description: "Remove the limit." },
   same_conversation: { type: "boolean", description: "Continue the last chat. Defaults on for repeating schedules only." },
+  destination: { type: "string", description: "Where reports land: omit or main for this bot's live main chat, results for a dedicated Results chat, a bot id for that bot's live main chat, or a thread id to pin that chat." },
   continuity: { type: "boolean", description: "Pass the previous report." },
   overlap: { type: "string", enum: ["skip", "queue"], description: "Schedules: while a run works, skip (default) or queue one." },
   run_on_startup: { type: "boolean", description: "Repeating schedules: also run when OpenMausBot starts." },

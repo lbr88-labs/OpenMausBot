@@ -186,6 +186,9 @@ describe("buildSystemPrompt", () => {
     expect(built.volatile).toContain(ROUTINE_EXECUTION_PROMPT);
     // a routine run that reports elsewhere reads the bot's own cached prefix
     expect(built.volatile).toContain(AUTOMATION_REPLY_PROMPT);
+    expect(AUTOMATION_REPLY_PROMPT).not.toContain("Ask in words, not with show_widget");
+    expect(AUTOMATION_REPLY_PROMPT).toContain("show_widget");
+    expect(AUTOMATION_REPLY_PROMPT).toContain("NOTHING NEW");
     expect(built.stable).toBe(`You are Kiwi. Set yourself up.${WEBHOOK_PROMPT}${REPLY_HABITS_PROMPT}`);
   });
 

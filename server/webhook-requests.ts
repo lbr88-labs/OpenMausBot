@@ -50,6 +50,8 @@ const definitionSchema = z.object({
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
   payloadFilter: z.record(z.string().trim().min(1).max(200), z.string().trim().max(200)).optional(),
   sameConversation: z.boolean().optional(),
+  destination: z.string().max(128).nullable().optional(),
+  preferredThreadId: z.string().min(1).max(128).nullable().optional(),
 }).strict();
 const changesSchema = definitionSchema.omit({ automationId: true }).partial().extend({
   instructions: definitionSchema.shape.instructions.removeDefault().optional(),
@@ -90,6 +92,8 @@ function snapshot(webhook: WebhookTrigger, enabledOnly = false): WebhookRequestS
     ...(!enabledOnly && webhook.eventTypes?.length ? { eventTypes: [...webhook.eventTypes] } : {}),
     ...(!enabledOnly && webhook.payloadFilter ? { payloadFilter: { ...webhook.payloadFilter } } : {}),
     ...(!enabledOnly && webhook.sameConversation ? { sameConversation: true } : {}),
+    ...(!enabledOnly && webhook.destination ? { destination: webhook.destination } : {}),
+    ...(!enabledOnly && webhook.preferredThreadId ? { preferredThreadId: webhook.preferredThreadId } : {}),
   };
 }
 
@@ -102,6 +106,8 @@ function managerInput(definition: Partial<WebhookRequestDefinition>) {
     ...(definition.eventTypes !== undefined ? { eventTypes: definition.eventTypes } : {}),
     ...(definition.payloadFilter !== undefined ? { payloadFilter: definition.payloadFilter } : {}),
     ...(definition.sameConversation !== undefined ? { sameConversation: definition.sameConversation } : {}),
+    ...(definition.destination !== undefined ? { destination: definition.destination } : {}),
+    ...(definition.preferredThreadId !== undefined ? { preferredThreadId: definition.preferredThreadId } : {}),
   };
 }
 

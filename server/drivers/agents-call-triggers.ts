@@ -356,6 +356,17 @@ function triggerFields(args: Json): { fields: Json; error?: string } {
     if (typeof args.same_conversation !== "boolean") return { fields, error: "same_conversation must be true or false." };
     fields.sameConversation = args.same_conversation;
   }
+  const destination = args.destination ?? args.results_thread_id ?? args.resultsThreadId ?? args.preferred_thread_id ?? args.preferredThreadId;
+  if (destination === null) {
+    fields.destination = null;
+    fields.resultsThreadId = null;
+    fields.preferredThreadId = null;
+  } else if (destination !== undefined) {
+    if (typeof destination !== "string" || !destination.trim()) return { fields, error: "destination must be main, results, a bot id, or a thread id." };
+    fields.destination = destination.trim();
+    fields.resultsThreadId = destination.trim();
+    fields.preferredThreadId = destination.trim();
+  }
   return { fields };
 }
 
