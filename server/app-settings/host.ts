@@ -183,7 +183,9 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (!bot) return refuse(404, "This bot no longer exists.");
     if (entry.tier === "owner-only") return refuse(403, personOnly(entry.label, entry.where));
     const notOwner = notOwners(turn);
-    if (notOwner && !ownerSpeakingNow(turn)) {
+    const returnedOwner = (notOwner === "someone-else" || notOwner === "service") && entry.tier === "safe" && entry.where !== "about-you" && entry.id !== "engines"
+      && !deps.automated?.(turn) && !deps.connectorThread(bot.id, turn.threadId)?.group && deps.ownerAfterPeer?.(turn);
+    if (notOwner && !returnedOwner && !ownerSpeakingNow(turn)) {
       const refused = notOwner === "shared" ? "Bots can't change settings on this server." : "Settings change only in the owner's own conversation.";
       return refuse(403, `${refused} Nothing changed; you may still read settings. ${whyNotOwners(notOwner, placePath(entry.where), entry.where === "bot-settings")}`);
     }
