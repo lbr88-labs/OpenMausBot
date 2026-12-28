@@ -47,5 +47,28 @@ overrides:
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
+  # GitHub Copilot's engine always gives Microsoft's Copilot SDK the person's own installed `copilot`, in a process of its
+  # own, so the SDK's bundled runtimes and koffi, which loads one into the calling process, are never installed.
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-darwin-arm64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-darwin-x64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-linux-arm64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-linux-x64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-linuxmusl-arm64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-linuxmusl-x64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-win32-arm64": "-"
+  "@microsoft/copilot-sdk>@microsoft/copilot-sdk-win32-x64": "-"
+  "@microsoft/copilot-sdk>koffi": "-"
   # The PDF viewer draws pages in the browser; pdfjs-dist's optional Node canvas (a native binary per platform) is unused.
   "pdfjs-dist>@napi-rs/canvas": "-"
+  es-toolkit: 1.53.1
+  js-yaml: 4.3.2
+  http-cache-semantics: 4.3.0
+  "miniflare>sharp": 0.35.6
+  terser: 5.51.3
+  "brace-expansion@1": 1.1.21
+  "brace-expansion@2": 2.1.7
+  "brace-expansion@5": 5.0.12
+  katex: 0.18.2
+  hast-util-from-html: 2.1.0
+  hast-util-raw: 9.2.2
+  parse5: 8.1.1

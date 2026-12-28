@@ -300,9 +300,9 @@ The [custom ACP model fixture](custom-acp-models.md) checks native model and
 thinking choices, independent bot defaults and thread overrides, and retained
 settings and catalogs after restart with an offline ACP engine.
 
-The [GitHub Copilot engine checks](copilot-engine.md) cover its ACP catalog,
-model and effort selection, sign-in detection, and moving a bot or conversation
-between Claude, Copilot and a custom ACP agent with fake engines.
+The [GitHub Copilot engine checks](copilot-engine.md) cover its models, account,
+sign-in, approvals and turns on a stand-in for Copilot's SDK, and moving a bot or
+conversation between Claude, Copilot and a custom ACP agent with fake engines.
 
 The [mobile generated-image checks](mobile-generated-images.md) cover native image
 attachments and message-scoped download authorization using isolated fixtures.
@@ -418,3 +418,7 @@ state. A green unit test alone does not prove a user workflow.
 Interrupt the `launch` process with Ctrl-C. It stops the exact child it owns and
 removes only its temporary data directory. The server log remains at the
 printed path. Never kill processes by name and never delete a broad temp root.
+
+## Fork maintenance
+
+See [integration and rollback](fork-maintenance.md) for the fork's release boundary and regression suites.

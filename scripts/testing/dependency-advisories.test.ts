@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 const ROOT = new URL("../../", import.meta.url);
 
 const MINIMUM: Record<string, readonly [number, number, number]> = {
+  "es-toolkit": [1, 53, 1],
+  "js-yaml": [4, 3, 2],
+  "http-cache-semantics": [4, 3, 0],
+  sharp: [0, 35, 5],
+  katex: [0, 18, 2],
+  parse5: [8, 1, 1],
+  mailparser: [3, 15, 11],
+  "@vitest/mocker": [4, 1, 12],
   tar: [8, 1, 9],
   "better-auth": [1, 7, 16],
   next: [16, 4, 5],
@@ -51,6 +59,14 @@ describe("the dependencies the app ships with", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("keeps each brace-expansion line on its patched release", () => {
+    for (const version of lockedVersions().get("brace-expansion") ?? []) {
+      const major = Number(version.split(".")[0]);
+      const floor = major === 1 ? [1, 1, 21] : major === 2 ? [2, 1, 7] : [5, 0, 12];
+      expect(supported(version, floor), version).toBe(true);
+    }
   });
 
   it("checks the whole range and rejects prereleases", () => {
