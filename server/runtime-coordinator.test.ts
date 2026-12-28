@@ -462,7 +462,7 @@ describe("RuntimeCoordinator: refusals in the legacy words", () => {
     const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
     w.coordinator.tick(); await flush();
     expect(w.coordinator.node(node.id)?.status).toBe("completed");
-    expect(() => send(w, chief, "gen-1", undefined, builder, "Thanks, looks good")).toThrow("This agent already completed your assignment. Do not send acknowledgements or approvals as new work. Finish with your decision; results return automatically. Only use rework=true for concrete additional work.");
+    expect(() => send(w, chief, "gen-1", undefined, builder, "Thanks, looks good")).toThrow("This agent already completed your assignment. Do not send acknowledgements or approvals as new work. If the overall job still has a next step for this teammate, send that next step with rework=true. Finish with your decision only when the underlying goal is actually complete or genuinely blocked on the user; results return automatically. Only use rework=true for concrete additional work.");
     const again = send(w, chief, "gen-1", undefined, builder, "Also add a header row", { rework: true });
     expect(again).toMatchObject({ duplicate: false, node: { status: "queued", text: "Also add a header row" } });
     expect(again.node.id).not.toBe(node.id);

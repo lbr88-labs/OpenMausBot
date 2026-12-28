@@ -1095,7 +1095,8 @@ it("runs a message sent while a teammate works, keeps the assignment, and names 
   expect(lines.filter((message: any) => message.text === "The requested CSV export is implemented and verified")).toEqual([
     expect.objectContaining({ requestMessageId: original.id }),
   ]);
-  expect(told(resumed)).toContain("Finish reporting this original request");
+  expect(told(resumed)).toContain("This resume reports on the request that started this work");
+  expect(told(resumed)).toContain("do not answer it in place of this result");
 }), 60_000);
 
 it("parks a message behind outstanding teammate work when the bot opts in, then runs it after", () => fixture(async f => {

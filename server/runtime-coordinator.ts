@@ -20,7 +20,7 @@ import { sameRequest } from "./same-request.ts";
 const NOT_RUNNING = "The originating room task is no longer running";
 const WRONG_SPEAKER = "The handoff belongs to a different room speaker";
 const ANCESTOR = "Cannot assign work back to an ancestor; results return automatically";
-const ALREADY_COMPLETED = "This agent already completed your assignment. Do not send acknowledgements or approvals as new work. Finish with your decision; results return automatically. Only use rework=true for concrete additional work.";
+const ALREADY_COMPLETED = "This agent already completed your assignment. Do not send acknowledgements or approvals as new work. If the overall job still has a next step for this teammate, send that next step with rework=true. Finish with your decision only when the underlying goal is actually complete or genuinely blocked on the user; results return automatically. Only use rework=true for concrete additional work.";
 const ROOM_ANCESTOR = "A room request cannot return to an ancestor room; results are returned automatically";
 const DEPTH = "Room handoff depth limit reached";
 const TOTAL_BUDGET = /^Request budget exhausted: \d+ turns in all/;
