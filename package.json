@@ -141,7 +141,7 @@
     "katex": "^0.18.2",
     "livekit-client": "2.23.0",
     "lucide-react": "^0.539.0",
-    "mailparser": "3.14.1",
+    "mailparser": "3.15.15",
     "mammoth": "^1.11.0",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",

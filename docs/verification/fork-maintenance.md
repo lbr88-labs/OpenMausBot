@@ -1,0 +1,37 @@
+# Fork integration and rollback
+
+Use Node 24, pnpm 10.33.0 and a clean, disposable home with no production credentials.
+Install with `pnpm install --frozen-lockfile --ignore-scripts`. Use a short temporary directory for test sockets.
+
+## Integration
+
+Merge upstream into the fork, retaining the fork's workflows. The source baseline for this integration is
+`1aa6f5fc2` (0.1.223). The package and data format release record stay at 0.1.221 because changing the package
+version on main starts a release build. The data format still writes 2 and reads through 3. Reserve
+`0.1.223-lbr1` for a separately authorized first fork release of that baseline, incrementing the suffix if used.
+Maintenance does not tag, publish or deploy.
+
+The mail parser bundles patched DOM utilities starting at 3.15.11. Both HTML conversion paths use parse5 8.
+Keep KaTeX aligned across direct and Markdown consumers. The Electron packaging tools still request minimatch
+9 and 10. Revisit when their ranges accept the fixes or a packaging build can verify the major upgrade.
+
+## Verification
+
+Run the following from the repository root and compare the resulting main tree with the tested tree.
+
+```sh
+pnpm exec tsc -p tsconfig.server.json
+pnpm exec tsc -p tsconfig.json
+pnpm exec vitest run scripts/testing/dependency-advisories.test.ts server/email/inline-images.test.ts src/components/ChatMarkdown.test.ts
+pnpm exec vitest run server/host/phones.test.ts server/app-settings/host.test.ts server/threads-opened-limit.test.ts server/drivers/codex-instructions.test.ts
+pnpm exec vitest run server/automation-destinations.test.ts server/automation-reports.test.ts server/routine-results.e2e.test.ts server/automation-reports.e2e.test.ts server/question-cards.e2e.test.ts
+```
+
+Confirm replacement main chats receive subsequent reports, quiet runs leave no message, and decision cards accept
+both taps and typed replies. Service sessions must never acquire phone access through the settings exception.
+
+## Rollback (untested)
+
+For a regression, revert the affected dependency commit or use `git revert -m 1` on the integration merge
+from a new branch. Review the diff against the previous fork tip, repeat the frozen install and tests above,
+and merge the revert through normal review. Reverting dependency fixes can reopen advisories.
