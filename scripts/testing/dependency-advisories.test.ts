@@ -61,6 +61,12 @@ describe("the dependencies the app ships with", () => {
     expect(problems).toEqual([]);
   });
 
+  it("keeps semver 7 range parsing on the patched line", () => {
+    for (const version of lockedVersions().get("semver") ?? []) {
+      if (version.startsWith("7.")) expect(supported(version, [7, 8, 6]), version).toBe(true);
+    }
+  });
+
   it("keeps each brace-expansion line on its patched release", () => {
     for (const version of lockedVersions().get("brace-expansion") ?? []) {
       const major = Number(version.split(".")[0]);
