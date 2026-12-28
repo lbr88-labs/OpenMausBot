@@ -544,6 +544,7 @@ export class RoutineManager {
     id: string,
     patch: Partial<RoutineInput>,
     request?: RoutineRequestCommitFor<"update" | "pause" | "resume">,
+    preserveAt?: number,
   ): Routine | null {
     this.assertWritable();
     if (request) {
@@ -556,6 +557,16 @@ export class RoutineManager {
     const routine = this.routines.find((r) => r.id === id);
     if (!routine) return null;
     const now = this.now();
+    if (preserveAt !== undefined) {
+      if (request || !routine.script || routine.target !== "bot" || Object.keys(patch).length !== 1 ||
+        typeof patch.prompt !== "string" || !patch.prompt.trim() || patch.prompt.trim().length > 20_000) {
+        throw Object.assign(new Error("Only a scripted bot routine's instructions can keep progress"), { status: 400 });
+      }
+      if (routine.updatedAt !== preserveAt || this.checking.has(id) ||
+        this.runs.some(run => run.routineId === id && ["queued", "running", "waiting"].includes(run.status))) {
+        throw Object.assign(new Error("Reload the routine and retry when idle"), { status: 409 });
+      }
+    }
     const clean = sanitizeInput({
       name: patch.name ?? routine.name,
       prompt: patch.prompt ?? routine.prompt,
@@ -582,6 +593,17 @@ export class RoutineManager {
     if (routineBots(clean).some((botId) => this.targetMissing({ ...clean, botId }))) throw new Error(this.missingTargetMessage(clean.target)); if (patch.computer || clean.botId !== routine.botId || patch.botIds) for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
     if ((clean.schedule.type === "event") !== (routine.schedule.type === "event")) throw new Error("Create a separate automation to switch between event and timed schedules");
     const scheduleChanged = JSON.stringify(clean.schedule) !== JSON.stringify(routine.schedule);
+    if (preserveAt !== undefined) {
+      if (scriptIdentity({ ...routine, ...clean, prompt: routine.prompt }) !== scriptIdentity(routine)) {
+        throw Object.assign(new Error("Script definition changed"), { status: 409 });
+      }
+      this.commitMutation(() => {
+        routine.prompt = clean.prompt;
+        routine.updatedAt = Math.max(now, routine.updatedAt + 1);
+      });
+      this.emitRoutine(routine);
+      return this.routineWithHealth(routine);
+    }
     const previousScript = routine.scriptRun && scriptIdentity(routine);
     const enabledChanged = clean.enabled !== routine.enabled;
     if (enabledChanged && clean.enabled && clean.schedule.type === "once" && clean.schedule.at <= now) throw new RoutineScheduleError("Its time has passed. Edit it to pick a new time.");

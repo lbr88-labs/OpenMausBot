@@ -35,3 +35,32 @@ both taps and typed replies. Service sessions must never acquire phone access th
 For a regression, revert the affected dependency commit or use `git revert -m 1` on the integration merge
 from a new branch. Review the diff against the previous fork tip, repeat the frozen install and tests above,
 and merge the revert through normal review. Reverting dependency fixes can reopen advisories.
+
+## Editing instructions while keeping script progress
+
+This optional server change uses the existing authenticated routine PATCH route.
+No client change, configuration flag or data migration is required. Only use it
+when the new instructions interpret the saved state exactly as before.
+
+1. Build the reviewed revision using the prerequisites above. Run
+   `pnpm exec vitest run server/routes/routines.test.ts server/routines.test.ts server/routine-script.test.ts server/deterministic-automations.e2e.test.ts`
+   in isolation. Deployment and rollback on a live installation are unverified.
+2. After release approval, deploy the reviewed server image through the normal
+   release process. Verify the running revision includes this change. An older
+   server may ignore unfamiliar fields and still return success.
+3. Read the idle scripted bot routine from `GET /api/routines`. Retain its
+   previous instructions and revision privately. Send only these two fields to
+   `PATCH /api/routines/<id>`, using the actual current updatedAt value.
+
+   ```json
+   {"promptKeepingScriptProgress":"Report new activity only.","expectedUpdatedAt":1790000000000}
+   ```
+
+4. A 400 means the edit is invalid. On 409, reload and review the current
+   definition and wait for pending work to finish before retrying. Never fall
+   back to an ordinary prompt edit, which can discard progress.
+5. Read back the new prompt and increased revision. Compare the entire scriptRun,
+   script, enabled state, schedule, destination and nextRunAt. Verify continuity
+   on the next natural run without forcing a run or logging private state.
+6. To undo, use the same operation with the previous instructions and fresh
+   revision before rolling back the image. Keep the latest progress intact.

@@ -42,6 +42,10 @@ it("pins a real request, delivers its completion to code, and deduplicates later
     const current = async () => (await api("GET", "/api/routines")).routines.find((item: any) => item.id === routine.id);
     await expect.poll(async () => (await current()).scriptRun?.state?.count, { timeout: 30_000 }).toBe(1);
     const state = (await current()).scriptRun.state;
+    const before = await current();
+    const edited = await api("PATCH", `/api/routines/${routine.id}`, { promptKeepingScriptProgress: "Report changes only.", expectedUpdatedAt: before.updatedAt });
+    expect(edited.routine.prompt).toBe("Report changes only.");
+    expect((await current()).scriptRun).toEqual(before.scriptRun);
     expect(state.event).toMatchObject({ type: "wait.fired", data: { condition: { threadId: worker.threadId, messageId: request.id }, result: expect.stringContaining("succeeded") } });
     expect((await messages(owner.threadId)).filter(message => message.wait?.status === "fired")).toHaveLength(1);
     const event = { id: "delivery-42", type: "invoice.paid", data: { invoice: 42 } };

@@ -72,8 +72,8 @@ async function serve(visible = new VisibleSet([], [], { kind: "all" })) {
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const call = async (path: string, body?: unknown) => {
-    const response = await fetch(base + path, { method: "POST", ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }) });
+  const call = async (path: string, body?: unknown, method = "POST") => {
+    const response = await fetch(base + path, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() as { run?: Record<string, unknown>; error?: string } };
   };
   const turns = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
@@ -202,5 +202,46 @@ describe("POST /api/routines/:id/run", () => {
     expect((await h.run(routine.id, { args: { env: "again" } })).status).toBe(201);
     await h.settle();
     expect(h.state(routine.id)).toEqual({ env: "again" });
+  });
+});
+
+describe("PATCH instructions while keeping script progress", () => {
+  it("keeps the complete script result and next tick, then resets on an ordinary edit", async () => {
+    const h = await serve();
+    const { id } = h.create({ script: { code: "return {state: {count: (state?.count ?? 0) + 1, cursor: 'next', retry: 42}};" } });
+    const path = `/api/routines/${id}`;
+    await h.run(id);
+    await h.settle();
+    const before = h.manager.routineById(id)!;
+    expect(before.scriptRun?.state).toMatchObject({ count: 1 });
+    const edit = { promptKeepingScriptProgress: "Report only changes.", expectedUpdatedAt: before.updatedAt };
+    expect((await h.call(path, edit, "PATCH")).status).toBe(200);
+    const after = h.manager.routineById(id)!;
+    expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
+    expect(after).toEqual({ ...before, updatedAt: after.updatedAt, prompt: edit.promptKeepingScriptProgress });
+    expect((await h.call(path, edit, "PATCH")).status).toBe(409);
+    await h.run(id);
+    await h.settle();
+    expect(h.state(id)).toMatchObject({ count: 2 });
+    expect((await h.call(path, { prompt: "Reset progress." }, "PATCH")).status).toBe(200);
+    expect(h.manager.routineById(id)?.scriptRun).toBeUndefined();
+  });
+
+  it("refuses other changes, missing revisions, empty instructions and concurrent execution", async () => {
+    const h = await serve();
+    const routine = h.create();
+    const patch = (body: unknown) => h.call(`/api/routines/${routine.id}`, body, "PATCH");
+    const edit = { promptKeepingScriptProgress: "Report only changes.", expectedUpdatedAt: routine.updatedAt };
+    for (const extra of [{ enabled: false }, { script: null }, { prompt: "Other" }, { expectedUpdatedAt: undefined }, { promptKeepingScriptProgress: " " }]) {
+      expect((await patch({ ...edit, ...extra })).status).toBe(400);
+    }
+    expect(h.manager.routineById(routine.id)).toEqual(routine);
+    h.hold();
+    try {
+      await h.run(routine.id);
+      await h.settle();
+      expect((await patch({ ...edit, expectedUpdatedAt: h.manager.routineById(routine.id)!.updatedAt })).status).toBe(409);
+    } finally { h.release(); await h.settle(); }
+    expect(h.state(routine.id)).toEqual({ env: "saved" });
   });
 });

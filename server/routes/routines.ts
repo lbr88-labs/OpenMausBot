@@ -123,8 +123,18 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);
     if (routineMatch && method === "PATCH") {
       const id = routineMatch[1]!;
-      const body = await readBody(req as IncomingMessage);
+      const input = await readBody(req as IncomingMessage);
       const before = routines.routineById(id);
+      let body = input;
+      let preserveAt: number | undefined;
+      if (input && typeof input === "object" && "promptKeepingScriptProgress" in input) {
+        if (Object.keys(input).length !== 2 || !("promptKeepingScriptProgress" in input) || typeof input.promptKeepingScriptProgress !== "string"
+          || !("expectedUpdatedAt" in input) || typeof input.expectedUpdatedAt !== "number") {
+          return json(res, 400, { error: "Send only promptKeepingScriptProgress and expectedUpdatedAt" });
+        }
+        body = { prompt: input.promptKeepingScriptProgress };
+        preserveAt = input.expectedUpdatedAt;
+      }
       if (readOnly(before)) return refuseChange();
       const refused = routineBodyRefusal(body, before);
       if (refused) return json(res, refused.status, { error: refused.error });
@@ -144,7 +154,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
         : previous === deps.cloudOutsideKey && !(body && typeof body === "object" && "prompt" in body) ? previous
         : auth.kind === "session" && (!deps.cloudOwnerSession(auth) || (deps.cloudTeam && previous === deps.cloudOutsideKey)) ? deps.actorKey(auth)
           : previous && !deps.cloudOwnerPerson(previous) ? previous : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never));
+      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, preserveAt));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
       if (routine && deps.cloudRoutineAuthors) {
         if (!deps.cloudOwnerSession(auth)) deps.cloudRoutineAuthors.forget(routine.id);
