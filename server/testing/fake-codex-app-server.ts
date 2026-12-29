@@ -10,6 +10,8 @@
 //     | invalid-encrypted-content (resumed threads fail with invalid_encrypted_content; fresh thread/start works;
 //       FAKE_CODEX_INVALID_ENCRYPTED=reuse-rpc|always switches to warm-reuse RPC rejection or fresh-thread failure)
 //     | async-question (an agentMessage with delivery async and questions, as codex 0.160 sends request_user_input_async)
+//     | commentary (a commentary agentMessage, then the final_answer) | commentary-only (commentary and no final answer)
+//     | commentary-fail (commentary, then the turn fails) | commentary-hold (commentary, then the turn stays open until interrupt)
 //   FAKE_CODEX_MISSING_BEARER  the first N launches fail their turn as codex-cli 0.160.1 holding no login does (count in FAKE_CODEX_STATE)
 //   FAKE_CODEX_LAUNCH_CRASHES  the first N launches die pre-ack at turn/start, transient stderr, exit 1 (count in FAKE_CODEX_STATE)
 //   FAKE_CODEX_LAUNCH_KILLS  the same by SIGKILL (POSIX-shaped; win32 reports exit 1, signal null)
@@ -530,7 +532,15 @@ const finishTurn = () => {
       },
     });
   }
-  notify("item/completed", { item: { id: "m1", type: "agentMessage", text: "done from fake codex" } });
+  if (mode === "commentary" || mode === "commentary-only" || mode === "commentary-fail" || mode === "commentary-hold") {
+    notify("item/started", { item: { id: "c1", type: "agentMessage", text: "", phase: "commentary" } });
+    notify("item/agentMessage/delta", { itemId: "c1", delta: "Checking the calendar." });
+    notify("item/completed", { item: { id: "c1", type: "agentMessage", text: "Checking the calendar.", phase: "commentary" } });
+  }
+  if (mode === "commentary-hold") return;
+  if (mode !== "commentary-only" && mode !== "commentary-fail") {
+    notify("item/completed", { item: { id: "m1", type: "agentMessage", text: "done from fake codex", ...(mode === "commentary" ? { phase: "final_answer" } : {}) } });
+  }
   const carried = process.env.FAKE_CODEX_RESTORED_USAGE ? { inputTokens: 100, cachedInputTokens: 50, outputTokens: 10 } : { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
   notify("thread/tokenUsage/updated", { tokenUsage: {
     total: { inputTokens: carried.inputTokens + 7 * ++turnsFinished + compactedUsage.inputTokens, cachedInputTokens: carried.cachedInputTokens + 4 * turnsFinished + compactedUsage.cachedInputTokens, outputTokens: carried.outputTokens + 3 * turnsFinished + compactedUsage.outputTokens },
@@ -546,7 +556,7 @@ const finishTurn = () => {
   }
   dump();
   if (mode === "late-request") process.stdout.cork();
-  notify("turn/completed", { turn: { status: "completed" } });
+  notify("turn/completed", { turn: mode === "commentary-fail" ? { status: "failed", error: { message: "provider overloaded, try again" } } : { status: "completed" } });
   if (mode === "late-request") {
     out({ jsonrpc: "2.0", id: 100, method: "execCommandApproval", params: { command: "echo too late" } });
     process.stdout.uncork();

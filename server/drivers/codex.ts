@@ -62,7 +62,7 @@ import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections
 import { classifyResumeFailure, mayReplay, recoveryPromptFor, sessionRebuildNotice } from "../resume-recovery.ts";
 import { extractMcpImages, isOwnScreenTool, ownScreenMounts } from "../mcp-tool-images.ts"; import { codexImageInputs, withoutInlineImages } from "./codex-images.ts";
 import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-question.ts";
-import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts"; import { planChanges } from "./plan-checklist.ts";
+import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts"; import { CodexTurnReply } from "./codex-reply.ts"; import { planChanges } from "./plan-checklist.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
 import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLoginNow, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
@@ -532,7 +532,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         invalidEncrypted: false,
         invalidatedSessionId: undefined as string | undefined,
         authRecovery: false,
-        lastText: "",
+        reply: new CodexTurnReply(),
         sawStreamDelta: false,
         streamed: false,
         // codex reports token usage as a running total for the app-server process.
@@ -631,6 +631,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const settle = async (ok: boolean, stopReason: string | null) => {
         if (state.settled) return;
         state.settled = true; authBridge?.close();
+        for (const said of state.reply.finish()) { if (!said.streamed) emit({ ...base(threadId, turnId), ...messageItem(said.item), type: "content.delta", streamKind: "assistant_text", delta: said.text }); emit({ ...base(threadId, turnId), ...messageItem(said.item), type: "item.completed", itemType: "assistant_text", text: said.text }); }
         for (const finish of Array.from(asks.values())) finish("deny", "OpenMausBot: the turn ended", "system");
         for (const p of rpcPending.values()) p.reject(new Error("turn settled"));
         rpcPending.clear();
@@ -926,6 +927,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             const delta = typeof p.delta === "string" ? p.delta : "";
             if (delta) {
               state.sawStreamDelta = true;
+              state.reply.delta(p.itemId, delta);
               emit({ ...base(threadId, turnId), ...messageItem({ id: p.itemId }), type: "content.delta", streamKind: "assistant_text", delta });
             }
             break;
@@ -968,14 +970,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           case "item/completed": {
             const item = p.item ?? {};
             if (item.type === "agentMessage") {
-              if (item.text?.trim()) {
-                state.lastText = item.text;
-                if (!state.sawStreamDelta) {
-                  emit({ ...base(threadId, turnId), ...messageItem(item), type: "content.delta", streamKind: "assistant_text", delta: item.text });
-                }
-                state.sawStreamDelta = false;
-                emit({ ...base(threadId, turnId), ...messageItem(item), type: "item.completed", itemType: "assistant_text", text: item.text });
-              }
+              const said = state.reply.take(item);
+              if (said && !said.streamed) emit({ ...base(threadId, turnId), ...messageItem(said.item), type: "content.delta", streamKind: "assistant_text", delta: said.text });
+              if (said) emit({ ...base(threadId, turnId), ...messageItem(said.item), type: "item.completed", itemType: "assistant_text", text: said.text });
+              state.sawStreamDelta = false;
               openAsyncQuestion(item, asks, steerActiveTurn, (event) => emit({ ...base(threadId, turnId), ...event }));
             } else if (item.type === "imageGeneration" && item.status !== "failed") {
               // The app-server returns the generated raster as base64 `result` and may expose a local
