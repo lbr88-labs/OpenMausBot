@@ -108,45 +108,45 @@ const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 68496,
-  "voice": 69724,
-  "shared": 70690,
-  "shared+voice": 71918,
-  "skills": 73136,
-  "skills+voice": 74364,
-  "skills+shared": 75330,
-  "skills+shared+voice": 76558,
-  "non-chief": 59375,
-  "voice+non-chief": 60603,
-  "shared+non-chief": 61569,
-  "shared+voice+non-chief": 62797,
-  "skills+non-chief": 63595,
-  "skills+voice+non-chief": 64823,
-  "skills+shared+non-chief": 65789,
-  "skills+shared+voice+non-chief": 67017,
-  "skills+shared+voice+cloud-home": 76314,
-  "skills+shared+voice+non-chief+cloud-home": 66773,
-  "default+legacy-switches": 68496,
-  "default+mausbot": 69147,
-  "skills+shared+voice+mausbot": 77209,
-  "skills+shared+voice+x": 80397,
-  "skills+shared+voice+x+team": 80397,
-  "default+no-computer-pick": 67284,
-  "default+room": 63406,
-  "default+room+meeting": 64060,
-  "non-chief+room": 54285,
-  "skills+shared+voice+x+team+images": 83754,
-  "default+images": 71853,
-  "skills+shared+voice+x+team+images+hosting": 85678,
-  "default+hosting": 70420,
-  "default+tools-off": 63592,
-  "skills+shared+voice+x+team+board": 82486,
-  "default+room+board": 65495,
-  "skills+teammates-off": 72716,
-  "skills+shared+voice+x+team+images+hosting+video": 89105,
-  "default+hindsight": 69441,
-  "default+call-phone": 69053,
-  "default+video": 70421,
+  "default": 67380,
+  "voice": 68484,
+  "shared": 69996,
+  "shared+voice": 70749,
+  "skills": 71915,
+  "skills+voice": 73143,
+  "skills+shared": 74180,
+  "skills+shared+voice": 75408,
+  "non-chief": 58722,
+  "voice+non-chief": 59950,
+  "shared+non-chief": 60987,
+  "shared+voice+non-chief": 62215,
+  "skills+non-chief": 62961,
+  "skills+voice+non-chief": 64189,
+  "skills+shared+non-chief": 65299,
+  "skills+shared+voice+non-chief": 66454,
+  "skills+shared+voice+cloud-home": 75164,
+  "skills+shared+voice+non-chief+cloud-home": 66210,
+  "default+legacy-switches": 67380,
+  "default+mausbot": 68031,
+  "skills+shared+voice+mausbot": 76059,
+  "skills+shared+voice+x": 79247,
+  "skills+shared+voice+x+team": 79247,
+  "default+no-computer-pick": 66168,
+  "default+room": 62413,
+  "default+room+meeting": 63652,
+  "non-chief+room": 53879,
+  "skills+shared+voice+x+team+images": 82100,
+  "default+images": 71088,
+  "skills+shared+voice+x+team+images+hosting": 84075,
+  "default+hosting": 69655,
+  "default+tools-off": 62352,
+  "skills+shared+voice+x+team+board": 81409,
+  "default+room+board": 64502,
+  "skills+teammates-off": 71495,
+  "skills+shared+voice+x+team+images+hosting+video": 88430,
+  "default+hindsight": 68100,
+  "default+call-phone": 68288,
+  "default+video": 69181,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -263,7 +263,7 @@ describe("agents proxy tools/list golden", () => {
       for (const alias of ["delegate_bot", "ask_bot", "send_to_bot", "check_delegation", "wait_delegation"]) expect(tools.has(alias), `${name}: ${alias}`).toBe(false);
       expect(JSON.stringify([...tools.values()])).not.toMatch(/Deprecated alias|works for this release/);
       const coordinate = tools.get("coordinate_bots")!.inputSchema.properties;
-      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "done_when", "answers", "files"]);
+      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "done_when", "answers", "amend", "files"]);
       expect(coordinate.thread).toMatchObject({ type: "string", description: expect.stringContaining("threadId") });
       expect(coordinate.thread!.enum).toBeUndefined();
       expect(coordinate.reply!.enum).toEqual(["resume", "none"]);
@@ -449,7 +449,7 @@ describe("agents proxy tools/list golden", () => {
     const names = (name: string) => toolsOf(wires[name]!).map((tool) => tool.name);
     expect(names("default+no-computer-pick")).toEqual(names("default").filter((tool) => tool !== "select_computer"));
     for (const name of ["default", "non-chief"]) {
-      const expected = names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "automation_event", "check_back", "swarm", "set_main_thread", "chat_folders"].includes(tool))
+      const expected = names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "automation_event", "check_back", "swarm", "set_main_thread", "chat_folders", "handoff"].includes(tool))
         .flatMap((tool) => tool === "react" ? [tool, ...ROOM_ONLY_TOOLS] : [tool]);
       expect(names(`${name}+room`), name).toEqual(expected);
     }

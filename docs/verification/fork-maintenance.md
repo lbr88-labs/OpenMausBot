@@ -1,15 +1,17 @@
 # Fork integration and rollback
 
 Use Node 24, pnpm 10.33.0 and a clean, disposable home with no production credentials.
-Install with `pnpm install --frozen-lockfile --ignore-scripts`. Use a short temporary directory for test sockets.
+Run the pnpm `install` command with `--frozen-lockfile --ignore-scripts`. Use a short temporary directory for test sockets.
 
 ## Integration
 
 Merge upstream into the fork, retaining the fork's workflows. The source baseline for this integration is
-`1aa6f5fc2` (0.1.223). The package and data format release record stay at 0.1.221 because changing the package
+`e676209b4` (0.1.225). The package and data format release record stay at 0.1.221 because changing the package
 version on main starts a release build. The data format still writes 2 and reads through 3. Reserve
-`0.1.223-lbr1` for a separately authorized first fork release of that baseline, incrementing the suffix if used.
-Maintenance does not tag, publish or deploy.
+`0.1.225-lbr1` for a separately authorized first fork release of that baseline, incrementing the suffix if used.
+Maintenance does not tag, publish or deploy. Confirm that the workflow directory matches the previous fork tip
+and the application version has not changed before pushing. For a future release, check the sparse checkout
+includes the modules imported by the release scripts, including `scripts/ci-version-bump.mjs`.
 
 The mail parser bundles patched DOM utilities starting at 3.15.11. Both HTML conversion paths use parse5 8.
 Keep KaTeX aligned across direct and Markdown consumers. The Electron packaging tools still request minimatch
@@ -22,6 +24,9 @@ Run the following from the repository root and compare the resulting main tree w
 ```sh
 pnpm exec tsc -p tsconfig.server.json
 pnpm exec tsc -p tsconfig.json
+pnpm exec tsc -p packages/phone-protocol/tsconfig.json
+pnpm exec vitest run scripts/testing/verification-docs.test.ts server/runtime/envelope.test.ts server/runtime-coordinator.test.ts
+pnpm exec vitest run server/drivers/agents-catalog-wire.test.ts server/drivers/agents-bridge-wire.test.ts server/tool-schema-profile.test.ts
 pnpm exec vitest run scripts/testing/dependency-advisories.test.ts server/email/inline-images.test.ts src/components/ChatMarkdown.test.ts
 pnpm exec vitest run server/host/phones.test.ts server/app-settings/host.test.ts server/threads-opened-limit.test.ts server/drivers/codex-instructions.test.ts
 pnpm exec vitest run server/automation-destinations.test.ts server/automation-reports.test.ts server/routine-results.e2e.test.ts server/automation-reports.e2e.test.ts server/question-cards.e2e.test.ts
