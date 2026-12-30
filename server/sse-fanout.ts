@@ -13,8 +13,9 @@ export interface SseFanoutClient {
   abort(): void;
 }
 
-/** Past this, cut the client loose; its EventSource reconnects and replays via Last-Event-ID. */
-export const SSE_MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+/** Past this, cut the client loose; its EventSource reconnects and replays via Last-Event-ID.
+ * Sized for clients that do not opt into `frames=thread` (such as mobile apps receiving whole-bot frames during bursts). */
+export const SSE_MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
 
 export type SseFanoutOutcome = "sent" | "dropped" | "disconnected";
 

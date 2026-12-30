@@ -281,3 +281,19 @@ it("ends a slow socket's round of being cut off by one frame on every return", a
     back.ws.terminate();
   } finally { await feed.close(); }
 }, 30_000);
+
+it("falls back to resumed: false for a non-merged stream whose missed frames exceed SSE_MAX_BUFFERED_BYTES", async () => {
+  const halfPlus = Math.floor(SSE_MAX_BUFFERED_BYTES / 2) + 1024;
+  const feed = await replaying([big(halfPlus), big(halfPlus)]);
+  try {
+    const stream = await openSse(`${feed.url}/api/events?screens=off&since=1`);
+    try {
+      await expect.poll(() => stream.frames.length).toBe(1);
+      expect(stream.frames[0]).toEqual({ kind: "hello", cursor: "s:3", resumed: false });
+      expect(feed.live.size).toBe(1);
+      for (const writer of feed.live) writer.send("message", '{"kind":"message","text":"live"}');
+      await expect.poll(() => stream.frames.at(-1)).toEqual({ kind: "message", text: "live" });
+      expect(stream.frames).toHaveLength(2);
+    } finally { stream.close(); }
+  } finally { await feed.close(); }
+}, 30_000);
