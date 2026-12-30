@@ -255,6 +255,18 @@ describe("surfacePrompt", () => {
     expect(surfacePrompt({ computer: "local", browser: true })).not.toContain("share sign-ins");
   });
 
+  it.each(["local", "vm", "cloud"] as const)("keeps browser instructions tied to a mounted browser beside %s", (computer) => {
+    for (const opts of [{}, { canSelect: true }, { botOpened: true }]) {
+      const alone = surfacePrompt({ computer, browser: false }, opts);
+      expect(alone).not.toMatch(/shell-launched browser|selected OpenMausBot browser|built-in browser is a separate browser/);
+      expect(alone).toContain("another automation path for the selected OpenMausBot surface");
+      expect(alone).toContain("Inspect the current page after navigation");
+      const both = surfacePrompt({ computer, browser: true }, opts);
+      expect(both).toContain("a shell-launched browser");
+      expect(both).toContain("use the selected OpenMausBot browser");
+    }
+  });
+
   it("names only the computer when it is the only surface", () => {
     const text = surfacePrompt({ computer: "vm", browser: false });
     expect(text).toMatch(/happens on the Local VM, web pages included/);
@@ -304,7 +316,7 @@ describe("surfacePrompt", () => {
     const text = surfacePrompt({ computer: place === "browser" ? null : place, browser: place === "browser" });
     expect(text).toContain("verify its result before claiming success");
     expect(text).toContain("Announcing an action is not performing it");
-    expect(text).toContain("use OpenMausBot's mounted browser/computer tools first");
+    expect(text).toContain(place === "browser" ? "use OpenMausBot's mounted browser/computer tools first" : "use OpenMausBot's mounted computer tools first");
     expect(text).not.toContain("Do not substitute the provider's own desktop");
     expect(text).not.toContain("A request naming another place does not move these tools");
     expect(text).not.toContain("never act on a different computer");

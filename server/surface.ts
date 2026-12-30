@@ -195,8 +195,12 @@ const RESTATE_SENTENCE =
 const PLACE_CONTROL = "the Screen panel";
 const REPORT_BACK = "tell the bot that gave you this job which place you need and end your turn, because no person watches this conversation";
 
-const SURFACE_AUTHORITY =
-  " For browser and computer tasks, use OpenMausBot's mounted browser/computer tools first: inspect the target, perform the action, and verify its result before claiming success. Discover deferred tools by their server/name when needed. Ordinary code and file tasks may still use their normal tools. Announcing an action is not performing it.";
+function surfaceAuthority(browser: boolean): string {
+  const tools = browser
+    ? "For browser and computer tasks, use OpenMausBot's mounted browser/computer tools first"
+    : "For screen tasks, use OpenMausBot's mounted computer tools first";
+  return ` ${tools}: inspect the target, perform the action, and verify its result before claiming success. Discover deferred tools by their server/name when needed. For verification, do not substitute ${browser ? "a shell-launched browser or " : ""}another automation path for the selected OpenMausBot surface. Ordinary code and file tasks may still use their normal tools. Announcing an action is not performing it.`;
+}
 
 /** The one control that moves a bot onto this computer, in the app's own words (en.json chat.botScreen,
  * computer.simple.whereWorks, vm.dest.local). A bot left to guess sent the person to a "Settings → Computers" screen it made up. */
@@ -325,7 +329,7 @@ export function surfacePrompt(
     text =
       " Everything you do on screen happens in the built-in browser tab; there is no desktop computer this turn, but your own shell and file tools still work for ordinary code and file tasks, if you have them. If you need the user to sign in, tell them it is in the Browser tab of the Screen panel.";
   }
-  if (text) text += RESTATE_SENTENCE + SURFACE_AUTHORITY;
+  if (text) text += RESTATE_SENTENCE + surfaceAuthority(mounted.browser);
   else if (!opts.note && !opts.canSelect) {
     text = ` No computer or built-in browser tools are mounted this turn. You cannot open apps, click, or inspect a screen through OpenMausBot. If asked for screen work, ${reportBack ? REPORT_BACK : "explain this and ask the user to choose where this conversation works in the Screen panel"}; do not claim to have opened or checked it.`;
   }
@@ -334,8 +338,11 @@ export function surfacePrompt(
   }
   if (opts.canSelect) text += opts.selectionRules === false ? SELECTION_HERE : SELECTION_RULES;
   if (opts.canSelect && !computer && !mounted.browser) text += " No computer or browser tools are mounted yet; select_computer is the way to connect them before screen work, not a reason to claim you already performed it.";
-  if (computer || mounted.browser) text += CONNECTED_APP_FIRST;
-  if (computer || mounted.browser) text += " For online research, use the selected OpenMausBot browser when a search service is unavailable. A failed tool proves only that this attempt failed, not that every browser is unavailable. Inspect the current page after navigation; report a sign-in page, redirect or error as such. A completed model turn is not proof that the user's task succeeded.";
+  if (computer || mounted.browser) {
+    text += CONNECTED_APP_FIRST;
+    if (mounted.browser) text += " For online research, use the selected OpenMausBot browser when a search service is unavailable.";
+    text += " A failed tool proves only that this attempt failed, not that every browser is unavailable. Inspect the current page after navigation; report a sign-in page, redirect or error as such. A completed model turn is not proof that the user's task succeeded.";
+  }
   if (opts.cloudHome) for (const [desktop, cloudHome] of CLOUD_HOME_WORDING) text = text.replace(desktop, cloudHome);
   if (opts.cloudHome && (computer || mounted.browser) && !opts.ownComputer) text += ` ${UNREACHABLE_OWN}.`;
   if (opts.cloudHome && opts.ownComputer) {
