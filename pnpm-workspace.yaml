@@ -33,7 +33,7 @@ overrides:
   source-map-js: 1.2.2
   # tar 8 returns a Promise from extract. node-gyp 12 expects a writable stream instead.
   "@electron/rebuild>node-gyp": 13.2.0
-  tar: 8.1.9
+  tar: 8.2.3
   # cross-spawn 7.0.x passes a Windows batch file's arguments to cmd.exe in a way that lets them inject a command.
   # Every dependent asks for ^7.0.x, so the patched release is forced here.
   cross-spawn: 7.1.2
