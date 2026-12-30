@@ -12,7 +12,7 @@ const MINIMUM: Record<string, readonly [number, number, number]> = {
   parse5: [8, 1, 1],
   mailparser: [3, 15, 11],
   "@vitest/mocker": [4, 1, 12],
-  tar: [8, 1, 9],
+  tar: [8, 2, 3],
   "better-auth": [1, 7, 16],
   next: [16, 4, 5],
   papaparse: [5, 7, 1],
@@ -77,8 +77,10 @@ describe("the dependencies the app ships with", () => {
 
   it("checks the whole range and rejects prereleases", () => {
     expect(supported("7.5.1", MINIMUM.tar!)).toBe(false);
-    expect(supported("8.1.9-beta", MINIMUM.tar!)).toBe(false);
-    expect(supported("8.1.10", MINIMUM.tar!)).toBe(true);
+    expect(supported("8.2.3-beta", MINIMUM.tar!)).toBe(false);
+    expect(supported("8.2.0", MINIMUM.tar!)).toBe(false);
+    expect(supported("8.2.2", MINIMUM.tar!)).toBe(false);
+    expect(supported("8.2.3", MINIMUM.tar!)).toBe(true);
   });
 
   it("keeps the advisory list honest: a listed version is one the lockfile could still resolve", () => {
