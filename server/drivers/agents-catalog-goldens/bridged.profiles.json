@@ -979,6 +979,31 @@
       "use_tool"
     ]
   },
+  "default+page-cards": {
+    "bytes": 19000,
+    "sha256": "f7895dd709baf594c6ec0750a4ecca29a3deb356bf3b86fface3a6bf9aa79b25",
+    "tools": [
+      "tool_result_read",
+      "list_room_targets",
+      "coordinate_bots",
+      "list_bots",
+      "list_rooms",
+      "select_computer",
+      "attach_file",
+      "publish_page",
+      "post_to_room",
+      "react",
+      "post_to_thread",
+      "request_credential",
+      "request_sign_in",
+      "fill_login",
+      "message_person",
+      "share",
+      "memory_update",
+      "find_tool",
+      "use_tool"
+    ]
+  },
   "skills+teammates-off": {
     "bytes": 22653,
     "sha256": "a9a188a0226d39ba6e6b8db9a87dfde1142589c770840979c2915b20171410a3",

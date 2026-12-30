@@ -13,12 +13,16 @@ export interface AutomationDestinationDeps {
   runs(): readonly Pick<RoutineRun, "webhookId" | "routineId" | "botId" | "resultsThreadId" | "report">[];
   /** Only on a Cloud home. */
   cloud: {
-    owner: string;
+    /** Null on a team, where the chats of an outside event are everyone's. */
+    owner: string | null;
     personal?: boolean;
     /** Who a routine's chat counts as opened by. */
     opener(routineId: string, routine?: Routine): string;
     reportFromOthers(line: Message): boolean;
-    opened(threadId: string, person: string): void;
+    /** Called for each chat made here, before anyone sees it; null: nobody's in particular. */
+    opened(threadId: string, person: string | null): void;
+    /** Whether nobody can read this chat any more (host/conversation-owners.ts). */
+    closedToAll?(threadId: string): boolean;
   } | null;
 }
 
@@ -32,10 +36,6 @@ export interface EventDestination {
   preferredThreadId?: string | null;
 }
 
-function available(task: TaskRecord | null | undefined | ""): task is TaskRecord {
-  return Boolean(task && !task.routineRunId && !task.archivedAt && !task.closedBy);
-}
-
 function legacyResultsThread(routineName: string, task: Pick<TaskRecord, "title">): boolean {
   return task.title.endsWith(" · Results") || task.title === threadTitleFrom(`${routineName} · Results`);
 }
@@ -47,10 +47,11 @@ export function isOwnResultsChat(routineName: string, task: Pick<TaskRecord, "ti
 
 export function createAutomationDestinations(deps: AutomationDestinationDeps) {
   const { store, cloud } = deps;
-  const chatOfItsOwn = (botId: string, name: string, person?: string) => {
-    return store.createTask(botId, `${name} · Results`, false, undefined, undefined, undefined, undefined, undefined,
-      person ? (created) => cloud?.opened(created.threadId, person) : undefined)?.threadId;
-  };
+  const available = (task: TaskRecord | null | undefined): task is TaskRecord =>
+    Boolean(task && !task.routineRunId && !task.archivedAt && !task.closedBy && !cloud?.closedToAll?.(task.threadId));
+  const newChat = (botId: string, title: string, person: string | null) =>
+    store.createTask(botId, title, false, undefined, undefined, undefined, undefined, undefined, (created) => cloud?.opened(created.threadId, person))?.threadId;
+  const chatOfItsOwn = (botId: string, name: string, person: string | null = null) => newChat(botId, `${name} · Results`, person);
   function openThread(threadId: string): TaskRecord | undefined {
     const owner = store.botByThread(threadId);
     const task = owner && !owner.hidden ? store.taskByThread(owner.id, threadId) : undefined;
@@ -105,7 +106,7 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
     canChooseDestination,
     postThread(trigger: { botId: string; resultsThreadId?: string }, forceNew: boolean): string | undefined {
       const previous = trigger.resultsThreadId ? openThread(trigger.resultsThreadId) : undefined;
-      return !forceNew && previous ? previous.threadId : store.createTask(trigger.botId, "Updates", false)?.threadId;
+      return !forceNew && previous ? previous.threadId : newChat(trigger.botId, "Updates", null);
     },
     canChooseEventThread(botId: string, threadId: string): boolean {
       return canChooseDestination(botId, threadId);
