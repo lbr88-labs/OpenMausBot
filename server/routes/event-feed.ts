@@ -42,9 +42,14 @@ export function createEventFeed(upgrades: Upgrades, everyMs: number, sessionLive
     const live = () => auth.kind === "loopback" || sessionLive(auth.session.id);
     const pending = upgrades.pending(req);
     const query = new URLSearchParams(req.url?.split("?")[1]);
-    const start = (writer: EventWriter) => query.get("replay") === "merged"
-      ? openFeed(subscribe, writer, maxBytes)
-      : subscribe(writer);
+    // Non-merged streams (such as mobile clients without `replay=merged`) still cannot survive an opening replay larger
+    // than SSE_MAX_BUFFERED_BYTES because deliverSseFrame aborts the socket past that limit. Guard them at that ceiling
+    // so they receive `resumed: false` instead of an abrupt EOF, while keeping CLI replays below it intact.
+    const start = (writer: EventWriter) => openFeed(
+      subscribe,
+      writer,
+      query.get("replay") === "merged" ? maxBytes : Math.max(maxBytes, SSE_MAX_BUFFERED_BYTES),
+    );
     if (!pending) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
       const close = openSseHeartbeat(res, { everyMs, live, onClose });
