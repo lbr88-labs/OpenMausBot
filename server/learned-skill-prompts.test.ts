@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AUTHORING_STANDARDS } from "./skill-learn.ts";
 
 import { availableTools, catalogProfileFromEnv, fullInputSchema } from "./drivers/agents-catalog.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
@@ -14,6 +15,7 @@ describe("a lasting rule for how to do a kind of task", () => {
     for (const prompt of [LEARN_RULES_PROMPT, LEARN_PROMPT]) {
       expect(prompt).toContain(TASK_RULES_PROMPT);
       expect(prompt).toContain("Change your own learned skills only when the user explicitly asks; change an imported, library or shared skill only when the user explicitly asks to revise that exact name.");
+      expect(prompt).toContain("A correction or example is not consent to save or share it");
       expect(prompt).not.toContain("Create new skills; update an existing learned skill only when");
       expect(prompt).not.toContain("whenever the person corrects");
       expect(prompt).not.toContain("record it in this same turn");
@@ -27,6 +29,7 @@ describe("a lasting rule for how to do a kind of task", () => {
   });
 
   it("is kept out of memory, which holds facts about the person and rules for every task", () => {
+    expect(MEMORY_ROUTING_GUIDANCE).toContain("Unless explicitly asked to save it, never write it to memory, a profile, a skill or shared notes.");
     expect(MEMORY_ROUTING_GUIDANCE).toContain("MEMORY.md is for facts that hold in every session (who the person is, preferences that apply to every task, standing decisions)");
     expect(MEMORY_ROUTING_GUIDANCE).toContain("How to do one kind of task (its format, order, required fields or steps, and corrections of that output) belongs in that task's skill when you can write skills, never also here; without skill tools, in a memory/<topic>.md file.");
     expect(REMEMBER_AND_FORGET).toContain("a rule for how to do one kind of task goes in that task's skill instead when you can write skills.");
@@ -44,6 +47,12 @@ describe("a lasting rule for how to do a kind of task", () => {
     expect(schema.properties.action!.enum).toContain("patch");
     expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(["old_string", "new_string", "person_rules"]));
   });
+
+  it("asks a learned skill to say when to use it, and never to shorten the person's rules", () => {
+    expect(AUTHORING_STANDARDS).toContain("saying when to use the skill and naming what the person's message looks like when they want it, including a bare input: \"Use when the person pastes raw customer feedback.\"");
+    expect(AUTHORING_STANDARDS).toContain("Rules the person stated stay in their own words: keep their list, their order and every required field exactly; never shorten, merge or paraphrase them.");
+    expect(AUTHORING_STANDARDS).not.toContain("State the capability, not the implementation.");
+  });
 });
 
 describe("a learned skill's format in a fresh chat", () => {
@@ -54,5 +63,10 @@ describe("a learned skill's format in a fresh chat", () => {
     expect(LEARNED_SKILLS_RULE).not.toContain("patch that skill in the same turn");
     expect(replyHabitsPrompt(false)).toBe("");
     expect(replyHabitsPrompt(true)).not.toContain("at most one concrete next step");
+  });
+
+  it("skills name what their input looks like", () => {
+    expect(AUTHORING_STANDARDS).toContain("what the person's message looks like");
+    expect(TASK_RULES_PROMPT).toContain("just the input");
   });
 });

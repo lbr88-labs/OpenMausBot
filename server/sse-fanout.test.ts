@@ -27,6 +27,14 @@ function fakeClient(resOverrides: Partial<SseFanoutClient["res"]> = {}): TestCli
 }
 
 describe("deliverSseFrame", () => {
+  it("keeps a whole-bot stream connected through a six MiB burst", () => {
+    const write = vi.fn(() => false);
+    const client = fakeClient({ writableLength: 6 * 1024 * 1024, write });
+    expect(deliverSseFrame(client, "bot", "next")).toBe("sent");
+    expect(write).toHaveBeenCalledWith(Buffer.from("next"));
+    expect(client.abort).not.toHaveBeenCalled();
+  });
+
   it("sends normally while write() returns true", () => {
     const client = fakeClient();
     expect(deliverSseFrame(client, "message", "frame-a")).toBe("sent");
