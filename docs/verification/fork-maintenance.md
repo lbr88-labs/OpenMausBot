@@ -6,9 +6,9 @@ Run the pnpm `install` command with `--frozen-lockfile --ignore-scripts`. Use a 
 ## Integration
 
 Merge upstream into the fork, retaining the fork's workflows. The source baseline for this integration is
-`7e525df27` (0.1.227). The package and data format release record stay at 0.1.221 because changing the package
+`e1db4f961` (0.1.227). The package and data format release record stay at 0.1.221 because changing the package
 version on main starts a release build. The data format still writes 2 and reads through 3. Use
-`0.1.227-lbr1` for the first local image of that baseline, incrementing the suffix if used.
+`0.1.227-lbr3` for the next local image of that baseline, incrementing the suffix if used.
 Do not tag, publish or deploy through release workflows. Confirm that the workflow directory matches the previous fork tip
 and the application version has not changed before pushing. For a future release, check the sparse checkout
 includes the modules imported by the release scripts, including `scripts/ci-version-bump.mjs`.

@@ -95,6 +95,7 @@ describe("routine delegation through the isolated harness", () => {
       'const thread = at < 0 ? "probe" : JSON.parse(readFileSync(process.argv[at + 1], "utf8")).mcpServers?.agents?.env?.OMB_THREAD_ID ?? "probe";',
       // Every bot turn carries the agents server, so each is gated on its own thread's gate file.
       'process.env.FAKE_CLAUDE_MODE = thread === "probe" ? "happy" : "slow";',
+      'process.env.FAKE_CLAUDE_ECHO_CONTINUATION = "1";',
       `process.env.FAKE_CLAUDE_SLOW_FINISH_GATE = join(${JSON.stringify(fixture.info.dataDir)}, thread + ".gate");`,
       `process.env.FAKE_CLAUDE_DUMP = join(${JSON.stringify(fixture.info.dataDir)}, thread + ".json");`,
       `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
@@ -138,6 +139,7 @@ describe("routine delegation through the isolated harness", () => {
     const finished = await runState(run.id);
     expect(finished.output).toContain(SETTLED);
     expect(finished.output).toContain(REPORT_FROM_PEER);
+    expect(finished.output).toContain(`${REPORT_FROM_PEER} ${work.id}: done`);
     expect((await dump(run.threadId)).systemPrompt).toContain("Execute this routine now:");
     expect(peerWork(run.threadId)).toMatchObject({ status: "completed" });
     expect(rows().find((node) => node.id === work.parentId)?.status).toBe("completed");
