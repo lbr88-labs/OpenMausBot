@@ -61,7 +61,8 @@ overrides:
   # The PDF viewer draws pages in the browser; pdfjs-dist's optional Node canvas (a native binary per platform) is unused.
   "pdfjs-dist>@napi-rs/canvas": "-"
   es-toolkit: 1.53.1
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
+  "miniflare>ws": 8.23.4
   http-cache-semantics: 4.3.0
   "miniflare>sharp": 0.35.6
   terser: 5.51.3
