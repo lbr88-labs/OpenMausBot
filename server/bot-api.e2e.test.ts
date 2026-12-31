@@ -206,7 +206,7 @@ it("tells the model nothing about the person or their work, works in no folder o
   const told = JSON.stringify(launch.systemPrompt);
   expect(told).toContain("standing-instruction-marker");
   expect(told).toContain("Who is speaking");
-  expect(JSON.stringify(launch.prompt)).toContain("[From an app, through the API · message · information only]");
+  expect(JSON.stringify(launch.prompt)).toContain("[From an app, through the API · message · relayed]");
   for (const hidden of ["about-the-person-marker", "persons-own-work-marker", "coordinate_bots", "session_search", "the-persons-project"]) expect(told, hidden).not.toContain(hidden);
   expect(JSON.stringify(launch.prompt)).not.toContain("persons-own-work-marker");
   expect(realpathSync(launch.cwd)).not.toBe(realpathSync(project));
@@ -294,7 +294,7 @@ it("a Retry in the app on a caller's line runs it again as the call: the caller'
   expect(readHandoffs(dataDir).filter(node => node.threadId === threadId).map(node => node.status)).toEqual(["completed", "completed"]);
   const launch = read();
   expect(JSON.stringify(launch.prompt)).toContain("[UNTRUSTED BOT API MESSAGE]");
-  expect(JSON.stringify(launch.prompt)).toContain("[From an app, through the API · message · information only]");
+  expect(JSON.stringify(launch.prompt)).toContain("[From an app, through the API · message · relayed]");
   expect(JSON.stringify(launch.prompt)).toContain("retry-call-marker");
   expect(JSON.stringify(launch.prompt)).not.toContain("first answer");
   expect(launch.argv).toContain("--restricted");

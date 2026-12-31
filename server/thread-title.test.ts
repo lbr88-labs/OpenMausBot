@@ -174,6 +174,6 @@ describe("titleFromMessage and OpenMausBot's sender note", () => {
 
   it("keeps a typed line that only looks like a note", () => {
     expect(titleFromMessage("[From the docs] how do routines repeat?")).toBe("[From the docs] how do routines repeat?");
-    expect(titleFromMessage("Plan the offsite\n[From @Sales (bot) · message · information only]")).toBe("Plan the offsite");
+    expect(titleFromMessage("Plan the offsite\n[From @Sales (bot) · message · relayed]")).toBe("Plan the offsite");
   });
 });

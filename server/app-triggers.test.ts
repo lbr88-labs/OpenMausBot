@@ -468,8 +468,8 @@ describe("instructions in the person's words", () => {
     expect(create.description).toContain("write name and instructions as they would say them");
     expect((create.inputSchema.properties as Record<string, { description?: string }>).instructions!.description)
       .toContain("in the person's plain words (\"draft a reply\"), never \"event data\", \"payload\", \"webhook\" or \"trigger\"");
-    expect(eventPrompt("Draft a reply.", "[UNTRUSTED APP EVENT DATA]\n{}\n[/UNTRUSTED APP EVENT DATA]"))
-      .toContain("The email, message or record these instructions mean is in the UNTRUSTED APP EVENT DATA below.");
+    expect(eventPrompt("Draft a reply.", "[APP EVENT DATA]\n{}\n[/APP EVENT DATA]"))
+      .toContain("The email, message or record these instructions mean is in the APP EVENT DATA below.");
   });
 });
 

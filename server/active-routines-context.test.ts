@@ -26,7 +26,7 @@ describe("activeRoutinesContext", () => {
     expect(text).toContain('"source":"Payment work"');
     expect(text).toContain("Pause after delivery.");
     expect(text).toContain("trigger_info");
-    expect(text).toContain("not permission");
+    expect(text).toContain("(bounded previews)");
   });
 
   it("puts temporary schedules and interval monitors before standing work, newest first within each kind", () => {

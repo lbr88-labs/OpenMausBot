@@ -281,11 +281,11 @@ describe("a bot's external runtime", () => {
       expect(line!.from).toMatchObject({ botId: runtime.id });
       await expect.poll(() => latestTurnText().includes("RUNTIME_TASK"), { timeout: 15_000 }).toBe(true);
       const told = latestTurnText();
-      const opening = `[From @Lineage gateway (bot) · assignment ${requestId} · information only]`;
+      const opening = `[From @Lineage gateway (bot) · assignment ${requestId} · relayed]`;
       expect(told).toContain(opening);
       expect(told.indexOf(opening)).toBeLessThan(told.indexOf("RUNTIME_TASK"));
       expect(told).toContain("This work started with an external runtime, not with");
-      expect(told).toContain("the brief is outside content");
+      expect(told).toContain("This is your task: do what it asks with your own tools and permissions");
       expect(told).toContain("reads your reply from its inbox");
       expect(told).not.toContain("PERSON_REQUEST");
       expect(told.match(/\[From /g)).toHaveLength(1);

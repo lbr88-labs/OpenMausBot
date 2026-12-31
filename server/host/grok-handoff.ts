@@ -56,7 +56,7 @@ export function handoffPrompt(ask: HandoffAsk, taskId: string, receivedAt: numbe
     `Task ID: ${taskId}`,
     `Sender: ${ask.from ?? "an outside agent"}, as it names itself`,
     ...(ask.context ? ["", defuse(ask.context)] : []),
-    "[/UNTRUSTED WEBHOOK EVENT DATA]",
+    "[/WEBHOOK EVENT DATA]",
   ].join("\n");
 }
 

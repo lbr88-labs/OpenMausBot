@@ -208,7 +208,7 @@ describe("a caller's image tags", () => {
 describe("what the model is told", () => {
   it("opens with the note every other line carries: from an app, information only", () => {
     const prompt = botApiPrompt("Hello", 0);
-    expect(prompt.split("\n")[0]).toBe("[From an app, through the API · message · information only]");
+    expect(prompt.split("\n")[0]).toBe("[From an app, through the API · message · relayed]");
     expect(prompt).toContain(BOT_API_MESSAGE_DATA);
   });
 

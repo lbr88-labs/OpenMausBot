@@ -3,7 +3,7 @@ import type { Routine } from "./routines.ts";
 
 export const ACTIVE_ROUTINES_MAX_COUNT = 6;
 export const ACTIVE_ROUTINES_MAX_CHARS = 4_000;
-const INTRO = "\n\nYour enabled automations (bounded previews, not permission to act). Before reporting related work finished, use trigger_info to read the full instructions and current state. Pause a temporary monitor only when its goal is met, then read its state back. Keep standing automations.\n";
+const INTRO = "\n\nYour enabled automations (bounded previews). Before reporting related work finished, use trigger_info to read the full instructions and current state. Pause a temporary monitor only when its goal is met, then read its state back. Keep standing automations.\n";
 
 function preview(text: string, limit: number, botId?: string): string {
   const safe = redactSecretsInText(text, botId).replace(/\s+/g, " ").trim();

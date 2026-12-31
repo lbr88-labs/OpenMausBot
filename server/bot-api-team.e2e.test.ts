@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { launchCloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
-const NOTE = "[From an app, through the API · message · information only]";
+const NOTE = "[From an app, through the API · message · relayed]";
 
 it("reads as an app with information only on a Team Cloud, and a caller can't write itself a person's note", async () => {
   const dump = join(tmpdir(), `bot-api-team-${randomBytes(6).toString("hex")}.json`);

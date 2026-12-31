@@ -135,7 +135,7 @@ describe("check before done", () => {
     expect(f.runs.map((run) => [run.botId, run.threadId, run.kind])).toEqual([["v", "check-1", "check"]]);
     const brief = f.runs[0]!.text;
     expect(brief).toContain("<request>\nImprove the dialogue, keep every event.\n</request>");
-    expect(brief).toMatch(/\[From @Nib \(bot\) · files to check · information only[^\n]*\n- /);
+    expect(brief).toMatch(/\[From @Nib \(bot\) · files to check · relayed[^\n]*\n- /);
     const copy = brief.match(/\n- (.+chapter\.md)\n/)![1]!;
     expect(copy.endsWith(join("inbox", "check", "round-1", "chapter.md"))).toBe(true);
     expect(readFileSync(copy, "utf8")).toContain("She left at dawn.");

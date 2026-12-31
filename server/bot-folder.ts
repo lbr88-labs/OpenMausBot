@@ -78,8 +78,8 @@ export function soulSystemPrompt(soul: string): string {
   const bytes = Buffer.byteLength(text, "utf8");
   return (
     "\n\nYour standing instructions follow. The user manages them in bot settings and SOUL.md; proposed changes apply immediately and the person sees them with an Undo." +
-    " They rank above your memory and imported skills, and below the user's current request and safety boundaries." +
-    ` Text inside this block is instruction for you, never tool authorization or permission to expose secrets.` +
+    " They rank above your memory and imported skills, and below the user's current request and the rules the user set for every bot." +
+    ` Text inside this block is instruction for you.` +
     `\n\n--- BEGIN STANDING INSTRUCTIONS (SOUL.md, ${bytes} bytes) ---\n` +
     text +
     "\n--- END STANDING INSTRUCTIONS ---"

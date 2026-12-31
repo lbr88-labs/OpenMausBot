@@ -7,7 +7,8 @@ export interface WebhookMessageView {
 
 /** A view only: the stored model-safe prompt stays untouched, preserving the trust boundary. */
 export function webhookMessageView(text: string): WebhookMessageView | null {
-  const eventStart = text.indexOf("[UNTRUSTED WEBHOOK EVENT DATA]\n");
+  const starts = [text.indexOf("[WEBHOOK EVENT DATA]\n"), text.indexOf("[UNTRUSTED WEBHOOK EVENT DATA]\n")].filter((i) => i >= 0);
+  const eventStart = starts.length ? Math.min(...starts) : -1;
   if (eventStart < 0) return null;
   const trustedPrefix = text.slice(0, eventStart);
   const markers = [
@@ -25,7 +26,9 @@ export function webhookMessageView(text: string): WebhookMessageView | null {
     }
   }
 
-  const eventData = text.match(/\[UNTRUSTED WEBHOOK EVENT DATA\]\n([\s\S]*?)\n\[\/UNTRUSTED WEBHOOK EVENT DATA\]/)?.[1];
+  const eventData = text.startsWith("[UNTRUSTED WEBHOOK EVENT DATA]", eventStart)
+    ? text.match(/\[UNTRUSTED WEBHOOK EVENT DATA\]\n([\s\S]*?)\n\[\/UNTRUSTED WEBHOOK EVENT DATA\]/)?.[1]
+    : text.match(/\[WEBHOOK EVENT DATA\]\n([\s\S]*?)\n\[\/WEBHOOK EVENT DATA\]/)?.[1];
   if (!task || !eventData) return null;
 
   const splitAt = eventData.indexOf("\n\n");

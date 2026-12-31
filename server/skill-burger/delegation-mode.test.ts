@@ -107,7 +107,7 @@ it.each([
   expect(envelope).toMatchObject({ ok: true, status: "ok" });
   expect(readFileSync(join(root, "answer.txt"), "utf8")).toBe(`${last.consult ? "consult" : "work"}: current ${last.message}`);
   expect(received.map(({ bot, mode, message }) => ({ bot, mode, message }))).toEqual(requests.map((request) => ({ bot: request.bot.id, mode: request.consult ? "consult" : "work", message: request.message })));
-  expect(received.map(({ envelope }) => envelope.includes("asks a question; nobody is handing you work."))).toEqual(modes);
+  expect(received.map(({ envelope }) => envelope.includes("asks a question. Answer it from what you know"))).toEqual(modes);
   for (const bot of bots) {
     const work = requests.find((request) => request.bot.id === bot.id && !request.consult);
     expect(existsSync(join(root, `${bot.id}.artifact`))).toBe(Boolean(work));

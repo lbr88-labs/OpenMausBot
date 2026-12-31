@@ -19,7 +19,7 @@ import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 
 const NOTE = "[Messages this conversation received since your last turn in this room, oldest first. Your session already holds the conversation before them.]";
 // The control surface sends through the local API, and the room says so.
-const PERSON = "[From an app, through the API · message · information only]\nUser";
+const PERSON = "[From an app, through the API · message · relayed]\nUser";
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 /** The line a settled turn's digest leaves in the room (it quotes the reply's first sentence). */
 const digest = (name: string, sentence: string) => `[What ${name} did in an earlier turn: · no tool activity observed in this turn · reply: ${sentence}]`;

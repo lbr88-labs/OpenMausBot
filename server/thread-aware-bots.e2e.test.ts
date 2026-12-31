@@ -1024,7 +1024,7 @@ describe("post_to_thread", () => {
       await expect.poll(() => [...promptsOf("post-own"), ...promptsOf("post-own-2")].at(-1)?.message.content ?? "", { timeout: 15_000 }).toContain("The build is green.");
       const read = [...promptsOf("post-own"), ...promptsOf("post-own-2")].at(-1).message.content as string;
       expect(read).toContain("message posted into this thread");
-      expect(read).toContain("information only");
+      expect(read).toContain("relayed");
       expect(read.indexOf("The build is green.")).toBeLessThan(read.indexOf("Carry on."));
       release("post-own-2");
       await expect.poll(async () => (await messages(notes)).find((message) => message.threadPost)?.threadPost.seen, { timeout: 15_000 }).toBe(true);
