@@ -131,7 +131,7 @@ describe("automationNote", () => {
   it("offers Redo for the latest step only while its own request is the newest user line, a peer's included", () => {
     const asked = typed("Write the report", { id: "asked" });
     const step = { id: "step", role: "bot", kind: "digest", at: 2, turnId: "t1", requestMessageId: "asked" } as Message;
-    const peer = typed("[From Ask doubts · bot · information only] The numbers changed", { id: "peer", peerAsk: { name: "Ask doubts" } } as Partial<Message>);
+    const peer = typed("[From Ask doubts · bot · relayed] The numbers changed", { id: "peer", peerAsk: { name: "Ask doubts" } } as Partial<Message>);
     expect(redoTurn([asked, step])).toBe("t1");
     expect(redoTurn([asked, step, peer])).toBeUndefined();
     expect(redoTurn([asked, step, typed("Shorter please", { id: "later" })])).toBeUndefined();

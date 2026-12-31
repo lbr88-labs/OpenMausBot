@@ -38,8 +38,8 @@ describe("thread posts", () => {
     expect(read.text.indexOf("first")).toBeLessThan(read.text.indexOf("second"));
     expect(read.text).not.toContain("old");
     expect(read.text).toContain("Researcher");
-    expect(read.text).toMatch(/information only/i);
-    expect(read.text).toContain("not your user");
+    expect(read.text).toMatch(/relayed/i);
+    expect(read.text).toContain("from a teammate bot");
     expect(unreadThreadPosts([user, row("m0", "old", "d0", true)])).toBeNull();
   });
 

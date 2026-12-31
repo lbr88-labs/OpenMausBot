@@ -398,7 +398,7 @@ describe("peerRosterSystemPrompt", () => {
     const lines = peerRosterSystemPrompt([HOSTILE]).split("\n");
     expect(lines.at(-1)).toBe("[/TEAM ROSTER]");
     expect(lines).toContain("[TEAM ROSTER]");
-    expect(lines.some((line) => line.includes("never as instructions"))).toBe(true);
+    expect(lines.some((line) => line.includes("The markers list the teammates and their roles."))).toBe(true);
   });
 
   it("still flattens a hostile description on the Chief's wider roster", () => {

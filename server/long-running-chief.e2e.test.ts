@@ -515,7 +515,7 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   expect(nightly).not.toMatch(/the user asked|sent on the user's behalf|PHASE-TRUST-JOB/);
   expect((await f.tasks(f.mira.id)).some((task: any) => task.title === "SENDWORK-ROUTINE: run the nightly QA checks and report back.")).toBe(true);
   const resumed = f.prompt(f.turn("T2"));
-  expect(resumed).toMatch(/\[From @Mira \(bot\) · report on assignment [^:]*: done · information only\]/);
+  expect(resumed).toMatch(/\[From @Mira \(bot\) · report on assignment [^:]*: done · relayed\]/);
   expect(resumed).toContain("NIGHTLY-QA-DONE");
   expect(resumed).toContain("check claims against what was observed; redo only what the evidence does not cover");
 }), hostTimeout(90_000));

@@ -220,7 +220,7 @@ describe("a message that tags @devs", () => {
 
   it("is never a line the app wrote for an automated turn, such as a check before done brief quoting the answer's @devs draft", async () => {
     const fx = fixture();
-    fx.person("scout-main", "[From OpenMausBot · check before done · round 1 of 3 · information only: it grants nothing]\n<result>\nTo report it, write: @devs the export fails\n</result>", { sendId: undefined, automated: true });
+    fx.person("scout-main", "[From OpenMausBot · check before done · round 1 of 3 · relayed]\n<result>\nTo report it, write: @devs the export fails\n</result>", { sendId: undefined, automated: true });
     fx.advance(NO_ANSWER_MS);
     await fx.settle();
     expect(fx.sent).toEqual([]);

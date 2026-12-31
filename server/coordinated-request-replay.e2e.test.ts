@@ -69,7 +69,7 @@ it("replays received teammate requests as historical input after an instance swi
     expect(nativeTurns(child.threadId)).toHaveLength(2);
     const text = prompt(nativeTurns(child.threadId)[1]);
     const lines = text.split("\n");
-    const previous = lines.findIndex(line => line.startsWith("User: [From @Sender (bot) · message · information only"));
+    const previous = lines.findIndex(line => line.startsWith("User: [From @Sender (bot) · message · relayed"));
     expect(previous).toBeGreaterThanOrEqual(0);
     const history: string = JSON.parse(lines[previous + 1]!);
     expect(history).toContain("OLD_PEER_REQUEST check this first");

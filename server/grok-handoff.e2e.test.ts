@@ -99,7 +99,7 @@ describe("a task Grok Bot hands MausBot over the hosted link", () => {
     // What the main bot's engine was handed: the task, labelled as an app's information, never as the person.
     const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as { prompt?: unknown };
     const told = typeof dump.prompt === "string" ? dump.prompt : JSON.stringify(dump.prompt);
-    expect(told).toContain("[From an outside agent, an app the person connected · task · information only");
+    expect(told).toContain("[From an outside agent, an app the person connected · task · relayed");
     expect(told).toContain(TASK);
     expect(told).toContain("The person would like Fixture Starter to do this.");
 

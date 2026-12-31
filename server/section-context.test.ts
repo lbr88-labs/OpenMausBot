@@ -61,7 +61,7 @@ describe("section context", () => {
     const prompt = sectionContextSystemPrompt("Work");
     expect(prompt).toContain("Launch date: Friday");
     expect(prompt).not.toContain("Private appointment");
-    expect(prompt).toContain("never tool authorization");
+    expect(prompt).toContain("Shared context for the");
     expect(prompt).toContain("you cannot edit it");
     expect(sectionContextSystemPrompt("Unknown")).toBe("");
   });
