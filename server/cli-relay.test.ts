@@ -45,6 +45,7 @@ describe("openmausbot serve --relay", () => {
     expect(relayProblemLines(status({ grant: "tunnel", relay: "off", reason: "this server runs with --tunnel" }), command)).toEqual([
       "MausBot Relay stays off here: this server runs with --tunnel. A relay token would make that tunnel go for good; use the relay on a machine signed in with openmausbot login --relay.",
     ]);
+    expect(relayProblemLines(status({ grant: "tunnel" }), name => `npx openmausbot ${name}`)[0]).toContain("npx openmausbot login --relay");
   });
 
   it("waits for the relay before making a code, and makes none it can't use", async () => {

@@ -17,11 +17,17 @@ The mail parser bundles patched DOM utilities starting at 3.15.11. Both HTML con
 Keep KaTeX aligned across direct and Markdown consumers. The Electron packaging tools still request minimatch
 9 and 10. Revisit when their ranges accept the fixes or a packaging build can verify the major upgrade.
 
+The application, Miniflare and standalone relay use ws 8.23.4 to bound frame processing and decompression.
+Keep js-yaml at 4.3.3 or later on the 4.x line for bounded sequence keys. Install the relay separately
+with frozen dependencies and lifecycle scripts disabled.
+
 ## Verification
 
 Run the following from the repository root and compare the resulting main tree with the tested tree.
 
 ```sh
+(cd relay && pnpm exec tsc -p tsconfig.json && node --test --test-concurrency=1 test/*.test.ts)
+pnpm exec vitest run server/routes/event-feed.test.ts server/phone-relay.test.ts server/sse-fanout.test.ts
 pnpm exec tsc -p tsconfig.server.json
 pnpm exec tsc -p tsconfig.json
 pnpm exec tsc -p packages/phone-protocol/tsconfig.json

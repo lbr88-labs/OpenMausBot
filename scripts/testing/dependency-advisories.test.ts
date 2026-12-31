@@ -5,7 +5,8 @@ const ROOT = new URL("../../", import.meta.url);
 
 const MINIMUM: Record<string, readonly [number, number, number]> = {
   "es-toolkit": [1, 53, 1],
-  "js-yaml": [4, 3, 2],
+  "js-yaml": [4, 3, 3],
+  ws: [8, 23, 4],
   "http-cache-semantics": [4, 3, 0],
   sharp: [0, 35, 5],
   katex: [0, 18, 2],
@@ -30,8 +31,8 @@ function supported(version: string, minimum: readonly number[]) {
 }
 
 /** Every version of every package the lockfile resolves. */
-function lockedVersions(): Map<string, Set<string>> {
-  const text = readFileSync(new URL("pnpm-lock.yaml", ROOT), "utf8");
+function lockedVersions(file = "pnpm-lock.yaml"): Map<string, Set<string>> {
+  const text = readFileSync(new URL(file, ROOT), "utf8");
   const found = new Map<string, Set<string>>();
   // The lockfile writes a package as "<name>@<version>:" on its own line, in both the packages and the snapshots
   // sections. The name may be scoped ("@scope/name"), which keeps its own "@".
@@ -59,6 +60,15 @@ describe("the dependencies the app ships with", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("ships patched WebSockets in the app and standalone relay", () => {
+    for (const dir of ["", "relay/"]) {
+      const manifest = JSON.parse(readFileSync(new URL(dir + "package.json", ROOT), "utf8"));
+      const versions = lockedVersions(dir + "pnpm-lock.yaml").get("ws");
+      expect(versions?.has(manifest.dependencies.ws)).toBe(true);
+      for (const version of versions ?? []) expect(supported(version, MINIMUM.ws!), version).toBe(true);
+    }
   });
 
   it("keeps semver 7 range parsing on the patched line", () => {
