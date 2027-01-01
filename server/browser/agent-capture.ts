@@ -35,7 +35,7 @@ const SHADOW_HOSTS = `function (token, focusedOnly, ...roots) {
   };
   if (!roots.length) visit(document);
   for (const root of roots) {
-    if (root.mode !== "closed" || !root.isConnected || !index.nodes.has(root.host)) continue;
+    if (!root.isConnected || !index.nodes.has(root.host)) continue;
     index.collect(root);
     visit(root);
   }
@@ -59,7 +59,14 @@ export async function indexClosedRoots(frames: FrameTree, frameId: string, token
     try {
       do {
         const ids = pending.splice(0, 32);
-        const resolved = await Promise.all(ids.map(id => resolveInWorld(session, id, contextId, objectGroup).catch(() => null)));
+        // Chrome 159 serializes native viewer roots as closed. Reading their mode traps the renderer.
+        const resolved = await Promise.all(ids.map(async backendNodeId => {
+          try {
+            const { node } = await session.send<{ node: { shadowRootType?: string } }>("DOM.describeNode", { backendNodeId, depth: 0 });
+            if (node.shadowRootType === "closed") return await resolveInWorld(session, backendNodeId, contextId, objectGroup);
+          } catch { return null; }
+          return null;
+        }));
         const roots = resolved.flatMap(objectId => objectId ? [{ objectId }] : []);
         if (ids.length && !roots.length) continue;
         const { result } = await session.send<{ result: { deepSerializedValue?: { value?: Host[] } } }>("Runtime.callFunctionOn", {
@@ -248,23 +255,20 @@ export async function indexFrameOwners(frames: FrameTree, parentId: string, toke
   });
 }
 
-const CAPTURE_FRAME = `function (token, firstToken, ...nodes) {
-  const page = (${CAPTURE_DOCUMENT})(document, token, undefined, firstToken);
-  const index = globalThis[${INDEX}];
-  const visited = new Set();
+const FRAME_HOSTS = `function (...nodes) {
+  const hosts = new Set();
   const include = root => {
-    if (!(root instanceof ShadowRoot) || visited.has(root)) return;
-    visited.add(root);
+    if (!(root instanceof ShadowRoot) || hosts.has(root.host)) return;
     include(root.host.getRootNode());
-    if (root.mode === "closed" && index.nodes.has(root.host)) index.collect(root);
+    if (!root.host.shadowRoot) hosts.add(root.host);
   };
   for (const node of nodes) {
     if (node.isConnected && node.ownerDocument === document) include(node.getRootNode());
   }
-  return page;
+  return [...hosts];
 }`;
 
-export async function indexIsolatedFrame(frames: FrameTree, session: CdpSession, frameId: string, token: string, refs: readonly { role: string; name: string }[], firstToken?: string) {
+export async function indexIsolatedFrame(frames: FrameTree, session: CdpSession, frameId: string, token: string, signal: AbortSignal, refs: readonly { role: string; name: string }[], firstToken?: string) {
   const wanted = new Set(refs.map(ref => controlKey(ref.role, ref.name)));
   void frames.world(frameId).catch(() => {});
   const nodes = await axNodes(session, frameId).catch(() => []);
@@ -274,21 +278,24 @@ export async function indexIsolatedFrame(frames: FrameTree, session: CdpSession,
     return wanted.has(controlKey(role, node.name?.value ?? "")) ? [node.backendDOMNodeId] : [];
   });
   if (!targets.length || targets.length > 12) return indexDocument(frames, frameId, token, firstToken);
-  return frames.inWorld(frameId, async (active, contextId) => {
+  const roots = await frames.inWorld(frameId, async (active, contextId) => {
     const objectGroup = "omb-frame-" + token + "-" + frameId;
     try {
       const resolved = await Promise.all(targets.map(id => resolveInWorld(active, id, contextId, objectGroup).catch(() => null)));
       const args = resolved.flatMap(objectId => objectId ? [{ objectId }] : []);
-      const { result } = await active.send<{ result: { value?: { counts: Record<string, number>; focusHost: boolean; actions: string[] | null } } }>("Runtime.callFunctionOn", {
-        executionContextId: contextId, objectGroup, functionDeclaration: CAPTURE_FRAME,
-        arguments: [{ value: token }, { value: firstToken }, ...args], returnByValue: true,
+      const { result } = await active.send<{ result: { deepSerializedValue?: { value?: Host[] } } }>("Runtime.callFunctionOn", {
+        executionContextId: contextId, objectGroup, functionDeclaration: FRAME_HOSTS, arguments: args,
+        serializationOptions: { serialization: "deep", maxDepth: 3, additionalParameters: { maxNodeDepth: 0 } },
       });
-      if (!result.value) throw new DriverError("execution", "The frame could not be indexed.");
-      return result.value;
+      return closedRoots(result.deepSerializedValue?.value ?? []);
     } finally {
       void active.send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => {});
     }
   });
+  const page = await indexDocument(frames, frameId, token, firstToken);
+  if (!roots.length || signal.aborted) return page;
+  await indexClosedRoots(frames, frameId, token, signal, false, roots);
+  return indexDocument(frames, frameId, token);
 }
 
 const PREPARE_FRAME = `function (token) {

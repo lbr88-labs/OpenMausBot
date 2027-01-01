@@ -192,7 +192,8 @@ export async function shadowFieldRef(command: AgentCommand, url: string, selecto
     if (active !== tab || !id.success || id.data?.origin !== url || !box.success || !box.data) return null;
     const { x, y, width, height } = box.data;
     const same = await callOnNode<boolean>(frames, handle, `function (id, box) {
-      return this.getRootNode().mode === "open" && !this.matches(":disabled") &&
+      const root = this.getRootNode();
+      return root.host?.shadowRoot === root && !this.matches(":disabled") &&
         this.closest("[aria-disabled]")?.getAttribute("aria-disabled")?.toLowerCase() !== "true" &&
         (${SAME_TARGET}).call(this, id, box, null);
     }`, [id.data.value, { x, y, width, height }], { readOnly: true });

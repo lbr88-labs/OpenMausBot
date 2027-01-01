@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { indexClosedRoots, indexIsolatedFrame, inspectFrame } from "../agent-capture.ts";
 import { loginPlace } from "../../../shared/logins.ts";
 import { fillLogin } from "../../login-fill.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
@@ -42,6 +43,26 @@ suite("S4 snapshot, refs and actions on real Chrome", () => {
     await on.navigate(url);
     return url;
   }
+
+  it("keeps the native JSON viewer alive while indexing its checkbox", async () => {
+    await page.navigate(fx.route("/viewer", { type: "application/json", body: '{"answer":42}' }));
+    const frame = page.frames.mainFrameId;
+    const signal = AbortSignal.timeout(5_000);
+    const { roots } = await inspectFrame(page.frames, frame, "viewer");
+    await indexClosedRoots(page.frames, frame, "viewer", signal, false, roots);
+    await indexIsolatedFrame(page.frames, page.session, frame, "viewer-frame", signal, [{ role: "checkbox", name: "Pretty-print" }]);
+    expect((await page.snapshot()).tree).toContain("42");
+  });
+
+  it("indexes author controls in both shadow modes alongside a native date field", async () => {
+    await open(`<input type=date><div></div><article></article><script>
+      for (const [tag, mode] of [["div", "closed"], ["article", "open"]])
+        document.querySelector(tag).attachShadow({mode}).innerHTML = "<button>OK</button>";
+    </script>`);
+    const captured = await indexIsolatedFrame(page.frames, page.session, page.frames.mainFrameId, "author-frame",
+      AbortSignal.timeout(5_000), [{ role: "button", name: "OK" }]);
+    expect(captured.counts.button).toBe(2);
+  });
 
   function refOf(tree: string, role: string, name: string, index = 0): string {
     const lines = tree.split("\n").filter((line) => line.trimStart().startsWith(`- ${role} ${JSON.stringify(name)}`));
