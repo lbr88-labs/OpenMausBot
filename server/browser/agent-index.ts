@@ -167,7 +167,7 @@ async function indexFrames(
     if (!target || signal.aborted) return;
     const { frameId, frameOwner } = target;
     const token = roles ? anchor.token : randomUUID();
-    const page = roles ? null : await indexIsolatedFrame(frames, target.session, frameId, token, refs, firstToken);
+    const page = roles ? null : await indexIsolatedFrame(frames, target.session, frameId, token, signal, refs, firstToken);
     const missing = !page || refs.some(ref => !takeRole(page.counts, ref.role.toLowerCase()));
     let actions = page?.actions;
     if (!signal.aborted && (missing || page?.focusHost)) {

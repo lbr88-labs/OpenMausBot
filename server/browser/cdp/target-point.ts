@@ -151,7 +151,7 @@ const PROBE = `async function (wantEnabled, hitTest, inFrame, waitForStable, pre
   const root = this.getRootNode();
   const parent = node => {
     if (node.assignedSlot) return node.assignedSlot;
-    if (root.mode === "closed" && node.parentNode === root.host) {
+    if (root.host && !root.host.shadowRoot && node.parentNode === root.host) {
       for (const slot of root.querySelectorAll("slot")) if (slot.assignedNodes().includes(node)) return slot;
     }
     return node.parentNode || node.host;
@@ -297,7 +297,7 @@ const PROBE = `async function (wantEnabled, hitTest, inFrame, waitForStable, pre
         const hit = event.composedPath()[0];
         if (receives(hit)) return true;
         for (let scope = root; scope.host; scope = scope.host.getRootNode()) {
-          if (scope.mode === "closed" && hit === scope.host) return receives(root.elementFromPoint(event.clientX, event.clientY));
+          if (!scope.host.shadowRoot && hit === scope.host) return receives(root.elementFromPoint(event.clientX, event.clientY));
         }
         return false;
       };

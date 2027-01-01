@@ -74,3 +74,18 @@ Other unrecognized files use application/octet-stream and a private .bin storage
 
 Rollback (untested) by restoring the recorded image and reloading the client. Verify health and an existing download.
 Keep the attachment store intact. Older servers may serve existing APKs as generic binaries and refuse new ones.
+
+## Browser shadow roots
+
+For the server image, keep the existing browser binary, profile settings and sandbox policy.
+Before rollout, use a disposable profile with Chrome for Testing 159 and run the real Chrome cases.
+
+```sh
+OMB_CDP_CHROME=/path/to/chrome pnpm exec vitest run server/browser/cdp/s4-actions.e2e.test.ts -t 'native JSON viewer|both shadow modes'
+```
+
+Check that the JSON text remains readable after indexing and both author buttons are counted.
+Build the verified main revision, retain the previous image and configuration, and switch the
+server only after active browser sessions finish. Repeat the checks against an isolated instance
+of that image. If a tab exits or author controls disappear, restore the previous image and
+configuration and verify server health. Image rollout and rollback are unverified here.
