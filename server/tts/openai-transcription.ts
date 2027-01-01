@@ -3,12 +3,12 @@ import { readAudioBody } from "./audio-body.ts";
 import { TRANSCRIBE_TIMEOUT_MS } from "./audio-refused.ts";
 import { TRANSCRIBE_MAX_BYTES, type Recording } from "./hearing.ts";
 
-export const transcriptionModels = ["gpt-transcribe"] as const;
-type Model = typeof transcriptionModels[number];
+const model = "gpt-transcribe";
 
-export function openAiHearing(model: Model, key: string) {
+export function openAiHearing(key: string) {
   return {
-    name: model,
+    name: "openai",
+    model,
     maxBytes: TRANSCRIBE_MAX_BYTES,
     stillSelected: (current: AppConfig) => current.openai?.key?.trim() === key,
     async transcribe(recording: Recording, signal: AbortSignal): Promise<string> {

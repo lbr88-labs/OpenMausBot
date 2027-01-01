@@ -902,9 +902,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     // Which bot's folders and whose group chat a team member may change is the handler's to say.
     const teamHandler = session.membershipAuthority === "team" && !session.installation &&
       ((session.memberCheckedAt !== undefined && isFolderEdit(method, path)) || (method === "DELETE" && /^\/api\/groups\/[\w-]+$/.test(path)));
-    const pairedTranscription = pairedTranscriptionSession(session, via) &&
-      ((method === "GET" && path === "/api/tts/transcription-options") ||
-        (method === "POST" && path === "/api/tts/transcribe" && options.url.searchParams.has("model")));
+    const pairedTranscription = path === "/api/tts/voice-memo" && (method === "GET" || method === "POST") &&
+      options.url.searchParams.get("provider") === "openai" && pairedTranscriptionSession(session, via);
     const needed = session.installation || teamHandler || pairedTranscription ? "client" : requiredScope(method, path, options.features ?? {}, member);
     if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));

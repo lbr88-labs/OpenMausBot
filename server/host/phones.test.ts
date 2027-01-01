@@ -275,6 +275,17 @@ describe("whose phones", () => {
   });
 });
 
+it("accepts direct paired OpenAI memos only on a personal server", () => {
+  const local = { ownServer: () => ({ admin: null }) };
+  const phone = session({ ...PHONE_SESSION, scopes: ["client"], bearer: true });
+  const { phones } = world(local);
+  expect(phones.canTranscribeMemo(phone, "openai")).toBe(true);
+  expect(phones.canTranscribeMemo(phone)).toBe(false);
+  expect(world({ ...local, shared: true }).phones.canTranscribeMemo(phone, "openai")).toBe(false);
+  expect(world({ ...local, sharedMembership: () => true }).phones.canTranscribeMemo(phone, "openai")).toBe(false);
+  expect(world().phones.canTranscribeMemo(phone, "openai")).toBe(false);
+});
+
 it("limits voice memos to personal desktop pairings or the personal Cloud owner", () => {
   const paired = { ...loopback, companionDevice: "phone" };
   const desk = world().phones;

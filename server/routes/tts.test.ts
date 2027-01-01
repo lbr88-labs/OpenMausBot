@@ -590,6 +590,36 @@ describe("phone voice memos", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("selects OpenAI only on request, leaving the default voice memo provider unchanged", async () => {
+    const settings = () => ({ ...config(), openai: { key: "fixture" } });
+    const post = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ text: " hello " }));
+    vi.stubGlobal("fetch", post);
+    expect(await memo(undefined, "", undefined, settings)).toEqual([200, { provider: "fish", maxBytes: TRANSCRIBE_MAX_BYTES }]);
+    expect(await memo(undefined, "openai", undefined, settings)).toEqual([200, {
+      provider: "openai", model: "gpt-transcribe", maxBytes: TRANSCRIBE_MAX_BYTES,
+    }]);
+    expect(await memo(wav(1), "openai", undefined, settings)).toEqual([200, { text: "hello" }]);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, init] = post.mock.calls[0]!;
+    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+    expect(init).toMatchObject({ method: "POST", redirect: "error", headers: { authorization: "Bearer fixture" } });
+    expect((init.body as FormData).get("model")).toBe("gpt-transcribe");
+    expect((init.body as FormData).get("file")).toMatchObject({ type: "audio/wav", size: wav(1).length });
+  });
+
+  it("never falls back or exposes provider errors for an OpenAI memo", async () => {
+    const settings = () => ({ ...config(), openai: { key: "fixture" } });
+    const post = vi.fn(async () => new Response("private details", { status: 429 }));
+    vi.stubGlobal("fetch", post);
+    expect((await memo(undefined, "openai"))?.[0]).toBe(409);
+    expect((await memo(wav(1), "openai"))?.[0]).toBe(409);
+    expect((await memo(wav(301), "openai", undefined, settings))?.[0]).toBe(413);
+    expect((await memo(wav(1), "openai&provider=fish", undefined, settings))?.[0]).toBe(409);
+    expect((await memo(wav(1), "openai", () => false, settings))?.[0]).toBe(403);
+    expect(await memo(wav(1), "openai", undefined, settings)).toEqual([502, { error: "transcription_failed" }]);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses revoked, changed, malformed or oversized uploads before any provider call", async () => {
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
@@ -607,76 +637,5 @@ describe("phone voice memos", () => {
     expect((await memo(Buffer.alloc(TRANSCRIBE_MAX_BYTES + 1)))?.[0]).toBe(413);
     expect((await memo(oggSilence(1), "fish", () => true, config, "audio/ogg"))?.[0]).toBe(400);
     expect(send).not.toHaveBeenCalled();
-  });
-});
-
-describe("explicit transcription", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const configured = { openai: { key: "fixture-key" }, tts: { fishKey: "other" } } as AppConfig;
-  const model = "model=gpt-transcribe";
-  async function send(query?: string, data = wav(1), config = () => configured, live = () => true, mime = "audio/wav") {
-    const answers: Array<[number, unknown]> = [];
-    const path = query === undefined ? "/api/tts/transcription-options" : "/api/tts/transcribe";
-    const setHeader = vi.fn();
-    await createTtsRoutes({ config, sessionLive: live })({
-      req: Object.assign(Readable.from([data]), { headers: { "content-type": mime } }) as never,
-      res: { setHeader, on() {}, off() {}, writableEnded: false } as never,
-      method: query === undefined ? "GET" : "POST", path, url: new URL(`http://x${path}?${query ?? ""}`),
-      auth: { kind: "session", via: "bearer", scopes: ["client"], session: { id: "phone", bearer: true, scopes: ["client"] } as never },
-      json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never,
-      readBody: (async () => ({})) as never,
-    });
-    expect(setHeader).toHaveBeenCalledWith("cache-control", "no-store");
-    return answers[0]!;
-  }
-
-  it("advertises only the configured model and sends WAV to the selected service", async () => {
-    const post = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ text: " hello " }));
-    vi.stubGlobal("fetch", post);
-    expect(await send()).toEqual([200, { models: ["gpt-transcribe"] }]);
-    expect(await send(model)).toEqual([200, { text: "hello" }]);
-    expect(post).toHaveBeenCalledTimes(1);
-    const [url, init] = post.mock.calls[0]!;
-    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
-    expect(init).toMatchObject({ method: "POST", redirect: "error", headers: { authorization: "Bearer fixture-key" } });
-    expect(init.signal).toBeInstanceOf(AbortSignal);
-    const body = init.body as FormData;
-    expect(body.get("model")).toBe("gpt-transcribe");
-    expect(body.get("file")).toMatchObject({ type: "audio/wav", name: "speech.wav", size: wav(1).length });
-  });
-
-  it("rejects unavailable, ambiguous and unknown selections without using the default", async () => {
-    const post = vi.fn();
-    vi.stubGlobal("fetch", post);
-    const absent = () => ({ ...configured, openai: { key: " " } });
-    expect(await send(undefined, undefined, absent)).toEqual([200, { models: [] }]);
-    expect(await send(model, undefined, absent)).toEqual([409, { error: "model_unavailable" }]);
-    for (const q of ["model=", "model=unknown", model + "&" + model]) {
-      expect(await send(q)).toEqual([400, { error: "invalid_model" }]);
-    }
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it("checks audio, permissions and key continuity before sending", async () => {
-    const post = vi.fn();
-    vi.stubGlobal("fetch", post);
-    expect((await send(model, Buffer.from("invalid")))[0]).toBe(400);
-    expect((await send(model, wav(1, 16000, 8)))[0]).toBe(400);
-    expect((await send(model, wav(1), undefined, undefined, "audio/ogg"))[0]).toBe(400);
-    expect((await send(model, wav(301)))[0]).toBe(413);
-    expect((await send(model, Buffer.alloc(TRANSCRIBE_MAX_BYTES + 1)))[0]).toBe(413);
-    expect((await send(undefined, undefined, undefined, () => false))[0]).toBe(403);
-    let active = true;
-    expect((await send(model, undefined, undefined, () => { const was = active; active = false; return was; }))[0]).toBe(403);
-    let first = true;
-    expect((await send(model, undefined, () => { const was = first; first = false; return was ? configured : {} as AppConfig; }))[0]).toBe(409);
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it("keeps provider failures private and never retries on another service", async () => {
-    const post = vi.fn(async () => new Response("private details", { status: 429 }));
-    vi.stubGlobal("fetch", post);
-    expect(await send(model)).toEqual([502, { error: "transcription_failed" }]);
-    expect(post).toHaveBeenCalledTimes(1);
   });
 });

@@ -502,10 +502,10 @@ describe("resolveRequestAuth", () => {
 
   it("allows explicit transcription for a paired client without widening default transcription", () => {
     const headers = { host: "remote.example", authorization: `Bearer ${pairedToken(["client"])}` };
-    const path = "/api/tts/transcribe";
-    const options = "/api/tts/transcription-options";
+    const path = "/api/tts/voice-memo";
+    const options = path + "?provider=openai";
     expect(resolve(headers, options).auth?.kind).toBe("session");
-    expect(resolve(headers, path + "?model=gpt-transcribe", "POST").auth?.kind).toBe("session");
+    expect(resolve(headers, options, "POST").auth?.kind).toBe("session");
     expect(resolve(headers, path, "POST").auth).toBeNull();
     expect(resolve({ host: headers.host }, options).auth).toBeNull();
     const { code } = sessions.openPairing({ scopes: ["client"], audience: "guest" });
