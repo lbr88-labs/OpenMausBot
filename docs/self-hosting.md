@@ -1,5 +1,7 @@
 # Self-hosting the MausBot server
 
+See [Selectable voice transcription](transcription.md) for deployment and verification of the optional OpenAI transcription route.
+
 To keep MausBot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).

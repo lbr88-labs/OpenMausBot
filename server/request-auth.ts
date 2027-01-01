@@ -849,6 +849,12 @@ function isFolderEdit(method: string, path: string): boolean {
   return (method === "PATCH" || method === "DELETE") && /^\/api\/bots\/[\w-]+\/projects\/(?!order$)[\w-]+$/.test(path);
 }
 
+export function pairedTranscriptionSession(session: SessionRecord, via: string): boolean {
+  return via === "bearer" && session.bearer === true && session.scopes.includes("client") && !session.installation && !session.email &&
+    !session.token && !session.moveIn && !session.fixedTerm && !session.membershipAuthority &&
+    !session.teamRole && session.audience !== "guest";
+}
+
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -896,7 +902,10 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     // Which bot's folders and whose group chat a team member may change is the handler's to say.
     const teamHandler = session.membershipAuthority === "team" && !session.installation &&
       ((session.memberCheckedAt !== undefined && isFolderEdit(method, path)) || (method === "DELETE" && /^\/api\/groups\/[\w-]+$/.test(path)));
-    const needed = session.installation || teamHandler ? "client" : requiredScope(method, path, options.features ?? {}, member);
+    const pairedTranscription = pairedTranscriptionSession(session, via) &&
+      ((method === "GET" && path === "/api/tts/transcription-options") ||
+        (method === "POST" && path === "/api/tts/transcribe" && options.url.searchParams.has("model")));
+    const needed = session.installation || teamHandler || pairedTranscription ? "client" : requiredScope(method, path, options.features ?? {}, member);
     if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
     }

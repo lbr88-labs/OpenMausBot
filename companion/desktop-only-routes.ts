@@ -206,6 +206,7 @@ export const DESKTOP_ONLY: Readonly<Record<string, string>> = {
   "/api/threads/:/undo": UNREVIEWED,
   "/api/time-zone": UNREVIEWED,
   "/api/today": UNREVIEWED,
+  "/api/tts/transcription-options": "Direct owner or paired sessions only. Companion phones use voice-memo.",
   "/api/tts/transcribe": UNREVIEWED,
   "/api/tts/voices/add": UNREVIEWED,
   "/api/workspace-skills": UNREVIEWED,
