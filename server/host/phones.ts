@@ -15,7 +15,7 @@ import { NotificationInbox } from "../phones/notifications.ts";
 import { adoptExistingRoutines, desktopLendingTurn, desktopPhonesOffered } from "../phones/owner.ts";
 import { PhoneRegistry } from "../phones/registry.ts";
 import { createPhoneSends } from "../phones/sends.ts";
-import { pairedTranscriptionSession, type LoopbackTrust, type RequestAuth } from "../request-auth.ts";
+import type { LoopbackTrust, RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { createPhoneRoutes, PHONE_ACCESS_CHANGED, phoneKey } from "../routes/phones.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -223,10 +223,7 @@ export function createPhones(deps: PhonesDeps) {
   });
 
   return {
-    canTranscribeMemo(auth: RequestAuth, provider?: string): boolean {
-      if (provider === "openai" && auth.kind === "session" && singleOwnerServer()) {
-        return pairedTranscriptionSession(auth.session, auth.via) && deps.sessions.isLive(auth.session.id);
-      }
+    canTranscribeMemo(auth: RequestAuth): boolean {
       if (!ownerOf(auth) || !phoneKey(auth)) return false;
       if (auth.kind === "loopback") return !deps.cloudHome;
       return deps.cloudHome && auth.via === "bearer" && !auth.session.installation && deps.sessions.isLive(auth.session.id);

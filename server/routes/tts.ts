@@ -4,7 +4,6 @@ import { RECORDING_MAX_MS } from "../../shared/ogg-opus.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { AppConfig } from "../config.ts";
 import { readWav } from "../tts/deepseek.ts";
-import { openAiHearing } from "../tts/openai-transcription.ts";
 import { hearing } from "../tts/hearing.ts";
 import { oggOpusFits, oggOpusWav, UnreadableRecording } from "../tts/ogg-opus.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -20,7 +19,7 @@ const RECORDER_LAST_FRAME_SECONDS = 1;
 const COMPRESSED_MAX_SECONDS = RECORDING_MAX_MS / 1000 + RECORDER_LAST_FRAME_SECONDS;
 
 export interface TtsRouteDeps {
-  canTranscribeMemo?(auth: RequestAuth, provider?: string): boolean;
+  canTranscribeMemo?(auth: RequestAuth): boolean;
   config(): AppConfig;
 }
 
@@ -92,9 +91,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
     }
     const memo = path === "/api/tts/voice-memo" && (method === "GET" || method === "POST");
     if (memo || (method === "POST" && path === "/api/tts/transcribe")) {
-      const openai = memo && url.searchParams.get("provider") === "openai";
-      const permitted = () => deps.canTranscribeMemo?.(auth, openai ? "openai" : undefined);
-      if (memo && !permitted()) {
+      if (memo && !deps.canTranscribeMemo?.(auth)) {
         req.resume();
         return json(res, 403, userError("serverError.auth.desktopOrPaired"));
       }
@@ -105,23 +102,15 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.resume();
         return json(res, 400, { error: "content-type must be audio/wav" });
       }
-      const key = openai ? cfg.openai?.key?.trim() : undefined;
-      if (openai) {
-        res.setHeader("cache-control", "no-store");
-        if (!key || url.searchParams.getAll("provider").length !== 1) {
-          req.resume();
-          return json(res, 409, { error: "provider_unavailable" });
-        }
-      }
-      const provider = key ? openAiHearing(key) : hearing(cfg);
-      if ("error" in provider && provider.error) {
+      const provider = hearing(cfg);
+      if (provider.error) {
         req.resume();
         return json(res, 409, userError(provider.error));
       }
       const { maxBytes } = provider;
       if (memo && method === "GET") {
         res.setHeader("cache-control", "no-store");
-        return json(res, 200, { provider: provider.name, ...("model" in provider ? { model: provider.model } : {}), maxBytes });
+        return json(res, 200, { provider: provider.name, maxBytes });
       }
       if (memo && url.searchParams.get("provider") !== provider.name) {
         req.resume();
@@ -145,13 +134,12 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       });
       if (!audio) return json(res, 413, { error: `audio exceeds ${maxBytes} bytes` });
       if (memo) {
-        if (!permitted()) return json(res, 403, userError("serverError.auth.sessionExpired"));
+        if (!deps.canTranscribeMemo?.(auth)) return json(res, 403, userError("serverError.auth.sessionExpired"));
         if (!provider.stillSelected(deps.config())) {
           return json(res, 409, { error: "provider_changed" });
         }
         const wav = readWav(audio);
         if (!wav || wav.format !== 1 || wav.bitsPerSample !== 16) return json(res, 400, { error: "invalid_pcm_wav" });
-        if (openai && wav.seconds > RECORDING_MAX_MS / 1000) return json(res, 413, { error: "recording_too_long" });
       }
       if (compressed) {
         const fits = oggOpusFits(audio, COMPRESSED_MAX_SECONDS);
@@ -169,7 +157,6 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         return json(res, 200, { text });
       } catch (e) {
         if (controller.signal.aborted) return;
-        if (openai) return json(res, 502, { error: "transcription_failed" });
         if (e instanceof UnreadableRecording) return json(res, 400, { error: "invalid_ogg_opus" });
         const failure = voiceFailure(e);
         if (failure) return json(res, failure.status, failure.body);

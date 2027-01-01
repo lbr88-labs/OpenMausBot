@@ -500,20 +500,6 @@ describe("resolveRequestAuth", () => {
     return result.token;
   }
 
-  it("allows explicit transcription for a paired client without widening default transcription", () => {
-    const headers = { host: "remote.example", authorization: `Bearer ${pairedToken(["client"])}` };
-    const path = "/api/tts/voice-memo";
-    const options = path + "?provider=openai";
-    expect(resolve(headers, options).auth?.kind).toBe("session");
-    expect(resolve(headers, options, "POST").auth?.kind).toBe("session");
-    expect(resolve(headers, path, "POST").auth).toBeNull();
-    expect(resolve({ host: headers.host }, options).auth).toBeNull();
-    const { code } = sessions.openPairing({ scopes: ["client"], audience: "guest" });
-    const guest = sessions.exchange({ code, label: "guest", source: "1.2.3.4" });
-    if (!guest.ok) throw new Error(guest.error);
-    expect(resolve({ ...headers, authorization: `Bearer ${guest.token}` }, options).auth).toBeNull();
-  });
-
   it("keeps the loopback owner path exactly as before", () => {
     expect(resolve({ host: "127.0.0.1:8799" }).auth).toEqual({ kind: "loopback", scopes: ["admin", "client"] });
     expect(resolve({ host: "127.0.0.1:8799", origin: "http://localhost:8799" }).auth?.kind).toBe("loopback");

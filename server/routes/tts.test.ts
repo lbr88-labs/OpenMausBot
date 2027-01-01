@@ -590,36 +590,6 @@ describe("phone voice memos", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("selects OpenAI only on request, leaving the default voice memo provider unchanged", async () => {
-    const settings = () => ({ ...config(), openai: { key: "fixture" } });
-    const post = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ text: " hello " }));
-    vi.stubGlobal("fetch", post);
-    expect(await memo(undefined, "", undefined, settings)).toEqual([200, { provider: "fish", maxBytes: TRANSCRIBE_MAX_BYTES }]);
-    expect(await memo(undefined, "openai", undefined, settings)).toEqual([200, {
-      provider: "openai", model: "gpt-transcribe", maxBytes: TRANSCRIBE_MAX_BYTES,
-    }]);
-    expect(await memo(wav(1), "openai", undefined, settings)).toEqual([200, { text: "hello" }]);
-    expect(post).toHaveBeenCalledTimes(1);
-    const [url, init] = post.mock.calls[0]!;
-    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
-    expect(init).toMatchObject({ method: "POST", redirect: "error", headers: { authorization: "Bearer fixture" } });
-    expect((init.body as FormData).get("model")).toBe("gpt-transcribe");
-    expect((init.body as FormData).get("file")).toMatchObject({ type: "audio/wav", size: wav(1).length });
-  });
-
-  it("never falls back or exposes provider errors for an OpenAI memo", async () => {
-    const settings = () => ({ ...config(), openai: { key: "fixture" } });
-    const post = vi.fn(async () => new Response("private details", { status: 429 }));
-    vi.stubGlobal("fetch", post);
-    expect((await memo(undefined, "openai"))?.[0]).toBe(409);
-    expect((await memo(wav(1), "openai"))?.[0]).toBe(409);
-    expect((await memo(wav(301), "openai", undefined, settings))?.[0]).toBe(413);
-    expect((await memo(wav(1), "openai&provider=fish", undefined, settings))?.[0]).toBe(409);
-    expect((await memo(wav(1), "openai", () => false, settings))?.[0]).toBe(403);
-    expect(await memo(wav(1), "openai", undefined, settings)).toEqual([502, { error: "transcription_failed" }]);
-    expect(post).toHaveBeenCalledTimes(1);
-  });
-
   it("refuses revoked, changed, malformed or oversized uploads before any provider call", async () => {
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
