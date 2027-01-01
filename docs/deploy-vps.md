@@ -1,5 +1,7 @@
 # Deploy OpenMausBot on a VPS
 
+For a dedicated voice conversation, see [Standing voice handoffs](standing-voice-route.md).
+
 To keep MausBot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).
