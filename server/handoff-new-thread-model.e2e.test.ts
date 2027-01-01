@@ -127,7 +127,7 @@ function client(info: VerificationServer["info"]) {
   return { ok, profile, task, mint, newBot };
 }
 
-async function restart(fixture: VerificationServer, rewrite: (bots: any[]) => void): Promise<ChildProcess> {
+async function restart(fixture: VerificationServer, rewrite: (bots: any[]) => void, route?: string): Promise<ChildProcess> {
   const { url, dataDir, logPath } = fixture.info;
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const file = join(dataDir, "bots.json");
@@ -135,6 +135,7 @@ async function restart(fixture: VerificationServer, rewrite: (bots: any[]) => vo
   rewrite(bots);
   writeFileSync(file, JSON.stringify(bots), { mode: 0o600 });
   const env = verificationServerEnvironment({ ...process.env, OMB_TEST_INTERNAL_CAPABILITY_KEY: KEY }, dataDir, Number(new URL(url).port));
+  if (route) env.OMB_VOICE_ROUTE = route;
   const log = openSync(logPath, "a", 0o600);
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
   closeSync(log);
@@ -256,3 +257,38 @@ describe("a Chief's fresh consult on a Codex pick", () => {
     expect(await profile(helper)).toMatchObject({ approvalMode: helperMode, modelSelection: sonnet, newThreadModel: codex });
   }, hostTimeout(60_000));
 });
+
+it("queues two voice requests on the pinned destination without touching another conversation", async () => {
+  const fixture = await launchVerificationServer({ ...process.env, OMB_TEST_INTERNAL_CAPABILITY_KEY: KEY });
+  let child: ChildProcess | undefined;
+  try {
+    const { ok, newBot, profile, mint, task } = client(fixture.info);
+    const fromBot = await newBot("Voice source");
+    const toBot = await newBot("Voice destination");
+    const other = (await profile(fromBot)).threadId;
+    const main = (await profile(toBot)).threadId;
+    const side = async (id: string) => (await ok("POST", `/api/bots/${id}/tasks`, { title: "Audio", select: false, approvalMode: "ask" })).task.threadId;
+    const fromThread = await side(fromBot);
+    const toThread = await side(toBot);
+    await ok("PATCH", `/api/bots/${toBot}/tasks/${toThread}`, { pinned: true, modelSelection: opus });
+    child = await restart(fixture, () => {}, JSON.stringify({ fromBot, fromThread, toBot, toThread }));
+    const send = async (token: string, thread: string, message: string) =>
+      (await ok("POST", "/api/internal/coordinate-bots", { botIds: [toBot], message, thread, reply: "resume" }, token)).receipts[0];
+    const token = await mint(fromBot, fromThread);
+    const count = (await profile(toBot)).tasks.length;
+    for (const thread of ["new", "standing"]) {
+      const receipt = await send(token, thread, "Silent routing check " + thread);
+      expect(receipt.threadId, JSON.stringify(receipt)).toBe(toThread);
+    }
+    expect((await profile(toBot)).tasks).toHaveLength(count);
+    expect(await task(toBot, toThread)).toMatchObject({ pinned: true, approvalMode: "ask", modelSelection: opus });
+    const history = await ok("GET", `/api/threads/${main}/messages?limit=20`);
+    expect(JSON.stringify(history.messages)).not.toContain("Silent routing check");
+    const unrelated = await send(await mint(fromBot, other), "new", "Independent check");
+    expect(unrelated.threadId).toBeTruthy();
+    expect(unrelated.threadId).not.toBe(toThread);
+  } finally {
+    await waitForExit(child, { signal: "SIGTERM" });
+    await fixture.close();
+  }
+}, hostTimeout(90_000));
