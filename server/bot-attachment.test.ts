@@ -147,27 +147,21 @@ describe("saveBotAttachment", () => {
     expect(saved.attachment).toMatchObject({ kind: "file", name: "notes.txt" });
   });
 
-  it("takes a script as plain text under its own name, and still refuses what a browser or the system would run", async () => {
+  it("takes a script as plain text under its own name, and keeps other formats as opaque downloads", async () => {
     writeFileSync(join(WORK, "route.py"), "def load(path):\n    return path\n");
     const saved = await saveBotAttachment({ path: "route.py", roots: [WORK] });
     expect(saved.attachment).toMatchObject({ kind: "file", name: "route.py", mime: "text/plain" });
     expect(saved.attachment.path).toMatch(/\.txt$/);
     const named = await saveBotAttachment({ path: "route.py", name: "customer-loader", roots: [WORK] });
     expect(named.attachment).toMatchObject({ name: "customer-loader.py" });
-    for (const name of ["page.html", "run.exe", "setup.ps1", "go.bat", "card.svg"]) {
+    for (const name of ["page.html", "run.exe", "setup.ps1", "go.bat", "card.svg", "bundle.cab", "data.tar.zst", "noextension"]) {
       writeFileSync(join(WORK, name), "x");
-      await expect(saveBotAttachment({ path: name, roots: [WORK] }), name).rejects.toMatchObject({ status: 415 });
+      const { attachment } = await saveBotAttachment({ path: name, roots: [WORK], byContent: true });
+      expect(attachment).toMatchObject({ name, mime: "application/octet-stream" });
+      expect(attachment.path).toMatch(/\.bin$/);
     }
-  });
-
-  it("names what is supported when the type is not", async () => {
-    for (const name of ["page.html", "logo.svg", "run.exe", "bundle.cab", "data.tar.zst", "noextension"]) {
-      writeFileSync(join(WORK, name), "x");
-      await expect(saveBotAttachment({ path: name, roots: [WORK] }), name).rejects.toMatchObject({
-        status: 415,
-        message: expect.stringContaining("Supported:"),
-      });
-    }
+    const renamed = await saveBotAttachment({ path: "run.exe", name: "notes.pdf", roots: [WORK] });
+    expect(renamed.attachment).toMatchObject({ name: "notes.pdf.exe" });
   });
 
   it("rejects a missing path and an empty request", async () => {
@@ -378,8 +372,8 @@ describe("saveBotAttachment for a file a turn saved outside its folders", () => 
     const since = Date.now();
     const turn = { roots: [WORK], savedThisTurn: { since, refuse } };
     await expect(saveBotAttachment({ path: DESIGNS, ...turn })).rejects.toMatchObject({ status: 400 });
-    writeFileSync(join(DESIGNS, "bundle.cab"), "MSCF");
-    await expect(saveBotAttachment({ path: join(DESIGNS, "bundle.cab"), ...turn })).rejects.toMatchObject({ status: 415 });
+    writeFileSync(join(DESIGNS, "invalid.apk"), "MSCF");
+    await expect(saveBotAttachment({ path: join(DESIGNS, "invalid.apk"), ...turn })).rejects.toMatchObject({ status: 415 });
     const big = join(DESIGNS, "big.mp4");
     writeFileSync(big, "x");
     truncateSync(big, FILE_MAX_BYTES + 1);

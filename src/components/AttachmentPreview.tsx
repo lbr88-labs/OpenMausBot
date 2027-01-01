@@ -694,6 +694,8 @@ export function MarkdownImagePreview({
   );
 }
 
+const downloadOnly = (path: string) => /\.(?:apk|bin)$/i.test(path);
+
 export function AttachedFileChip({ file, message, linked = false, compact = false, className, note, icon }: {
   file: TranscriptFileAttachment & { shownPath?: string };
   message?: MessageAttachmentContext;
@@ -703,7 +705,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
   icon?: ReactNode; // in place of the file-type icon, such as a picture's thumbnail
 }) {
   const save = useLocalFileSave(file.path, file.name, message);
-  const preview = useHtmlPreview(file.path, file.name, message, file.shownPath);
+  const preview = useHtmlPreview(file.path, file.name, downloadOnly(file.path) ? undefined : message, file.shownPath);
   const failed = save.state === "failed";
   if (compact) return <CompactFileChip file={file} message={message} linked={linked} save={save} preview={preview} className={className} icon={icon} />;
   if (!message || (!file.private && !linked)) {
@@ -738,7 +740,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
             <Download size={13} className="shrink-0" />
           )}
         </button>
-        {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : <FilePreviewButton path={file.path} shownPath={file.shownPath} name={file.name} message={message} />}
+        {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : !downloadOnly(file.path) && <FilePreviewButton path={file.path} shownPath={file.shownPath} name={file.name} message={message} />}
         {preview.dialog}
       </div>
       {save.state !== "idle" && (
@@ -814,7 +816,7 @@ function CompactFileChip({ file, message, linked, save, preview, className, icon
             <Download size={13} className="shrink-0" aria-hidden="true" />
           )}
         </button>
-        {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : <FilePreviewButton path={file.path} shownPath={file.shownPath} name={file.name} message={message} />}
+        {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : !downloadOnly(file.path) && <FilePreviewButton path={file.path} shownPath={file.shownPath} name={file.name} message={message} />}
         {preview.dialog}
       </span>
       {save.state !== "idle" && save.state !== "saved" && (

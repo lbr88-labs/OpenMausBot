@@ -218,6 +218,37 @@ describe("attachment preview surfaces", () => {
     expect(html).toContain("type=\"button\"");
   });
 
+  it.each([
+    ["Demo-debug.apk", "apk", "application/vnd.android.package-archive"],
+    ["example.html", "bin", "application/octet-stream"],
+  ])("downloads %s only after the person clicks Save", async (name, ext, mime) => {
+    const fetch = vi.fn(async () => new Response("bytes", { headers: {
+      "content-type": mime, "content-disposition": `attachment; filename="${name}"`,
+    } }));
+    const createObjectURL = vi.fn(() => "blob:test");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    const holder = document.createElement("div");
+    const root = createRoot(holder);
+    try {
+      await act(async () => { root.render(createElement(AttachedFileChips, {
+        files: [{ path: `/store/123e4567-e89b-42d3-a456-426614174003.${ext}`, name, private: true }],
+        message: { threadId: "t", messageId: "m" },
+      })); });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(holder.querySelectorAll("button")).toHaveLength(1);
+      await act(async () => { holder.querySelector("button")!.click(); });
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(click.mock.contexts[0]).toMatchObject({ download: name, href: "blob:test" });
+      expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: mime }));
+    } finally {
+      await act(async () => { root.unmount(); });
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows each file's type on its chip", () => {
     const html = renderToStaticMarkup(createElement(AttachedFileChips, {
       files: [

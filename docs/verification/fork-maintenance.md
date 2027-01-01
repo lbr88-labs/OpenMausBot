@@ -51,3 +51,26 @@ both taps and typed replies. Service sessions must never acquire phone access th
 For a regression, revert the affected dependency commit or use `git revert -m 1` on the integration merge
 from a new branch. Review the diff against the previous fork tip, repeat the frozen install and tests above,
 and merge the revert through normal review. Reverting dependency fixes can reopen advisories.
+
+## Chat attachment delivery
+
+Use the integration prerequisites above. No new settings, permissions, schema changes or phone routes are needed.
+Build the server and web client from the same commit using the existing image pipeline and an unused fork suffix.
+Record the current image digest for rollback. Deploy the new image with the existing data volume and configuration,
+then reload the web client. Separately packaged clients need a rebuild for the download-only UI changes.
+
+Run these checks in a disposable home before rollout and against an isolated instance of the resulting build.
+
+```sh
+pnpm exec vitest run server/bot-attachment.test.ts server/attachments.test.ts server/message-file.test.ts server/zip-archive.test.ts
+pnpm exec vitest run server/index-15.test.ts server/host/handoff-files.test.ts server/handoff-files.e2e.test.ts
+pnpm exec vitest run server/drivers/agents-catalog-wire.test.ts server/drivers/agents-bridge-wire.test.ts src/components/AttachmentPreview.test.ts
+```
+
+Check that a bot can attach a test APK and a teammate can return it. Save the copy from the message and compare
+its name and SHA-256 with the source. Expect attachment disposition, nosniff and application/vnd.android.package-archive.
+The archive check looks for a manifest in the ZIP directory. It does not authenticate a publisher or verify installability.
+Other unrecognized files use application/octet-stream and a private .bin storage path. Never launch the downloaded file.
+
+Rollback (untested) by restoring the recorded image and reloading the client. Verify health and an existing download.
+Keep the attachment store intact. Older servers may serve existing APKs as generic binaries and refuse new ones.

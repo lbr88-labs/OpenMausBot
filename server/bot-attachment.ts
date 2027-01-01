@@ -3,7 +3,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, posix, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, posix, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AutoVmClaimSlot } from "./auto-vm-claims.ts";
 import { DATA_DIR } from "./config.ts";
@@ -13,23 +13,19 @@ import {
   extensionForFileMime,
   extensionForMime,
   FILE_MAX_BYTES,
+  GENERIC_FILE_EXTENSION,
   IMAGE_MAX_BYTES,
   sanitizeSharedFileName,
   saveFile,
   saveImage,
 } from "./attachments.ts";
+import { listZipSync } from "./zip-archive.ts";
 import { codeExtensionOf, isCodeName } from "./code-files.ts";
 import { mimeFor, openFileSavedSince, openMessageFile, openOutsideWorkspaceMessageFile, referencedPathIdentity, type OpenedMessageFile } from "./message-file.ts";
 import type { ConversationAttachment } from "./conversation-attachments.ts";
 import type { Message } from "./store.ts";
 
 export type BotAttachment = NonNullable<Message["attachments"]>[number];
-
-export const ATTACH_SUPPORTED_TYPES =
-  "images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), " +
-  "pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, " +
-  "code and config files (ts, tsx, js, jsx, py, go, rs, java, c, cpp, css, sql, sh, yaml, toml and the like), " +
-  "and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz)";
 
 const CODE_MIME = "text/plain; charset=utf-8";
 
@@ -221,14 +217,22 @@ export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<
   try {
     const code = isCodeName(file.name);
     const mime = code ? CODE_MIME : mimeFor(file.name);
-    const name = displayNameFor(input.name, file.name);
+    let name = displayNameFor(input.name, file.name);
     const imageExtension = extensionForMime(mime), fileExtension = extensionForFileMime(mime);
     if (imageExtension && file.bytes > IMAGE_MAX_BYTES) throw statusError(413, `image exceeds ${IMAGE_MAX_BYTES} bytes`);
-    if (!imageExtension && !fileExtension) {
-      throw statusError(415, `${file.name} is not a supported attachment type. Supported: ${ATTACH_SUPPORTED_TYPES}.`);
+    if (fileExtension === ".apk") {
+      let valid = false;
+      try {
+        const { records } = listZipSync(file.handle.fd, { maxEntries: 65535, maxDirectoryBytes: 16 * 1024 * 1024 });
+        valid = records.some(({ member }) => member?.name === "AndroidManifest.xml" && member.uncompressedBytes > 0);
+      } catch { /* Invalid or truncated directory. */ }
+      if (!valid) throw statusError(415, "Invalid APK archive: expected AndroidManifest.xml.");
+    }
+    if (!imageExtension && !fileExtension && extname(name).toLowerCase() !== extname(file.name).toLowerCase()) {
+      name = extname(file.name) ? name + extname(file.name) : file.name;
     }
     if (!imageExtension && file.bytes > FILE_MAX_BYTES) throw statusError(413, `file exceeds ${FILE_MAX_BYTES} bytes`);
-    const extension = (imageExtension ?? fileExtension)!;
+    const extension = imageExtension ?? fileExtension ?? GENERIC_FILE_EXTENSION;
     const sha256 = input.byContent ? await sha256Of(file) : undefined;
     const uploadId = sha256 ? contentUploadId(sha256, extension) : undefined;
     const store = async (): Promise<SavedBotAttachment> => {

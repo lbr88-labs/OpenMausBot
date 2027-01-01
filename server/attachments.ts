@@ -141,6 +141,7 @@ const FILE_MIMES: Readonly<Record<string, string>> = {
   "application/vnd.oasis.opendocument.text": ".odt",
   "application/vnd.oasis.opendocument.spreadsheet": ".ods",
   "application/vnd.oasis.opendocument.presentation": ".odp",
+  "application/vnd.android.package-archive": ".apk",
   "application/zip": ".zip",
   "application/x-zip-compressed": ".zip",
   "application/vnd.rar": ".rar",
@@ -156,7 +157,7 @@ const FILE_MIMES: Readonly<Record<string, string>> = {
 
 /** Every other type (binaries, HTML, SVG, scripts) is stored as an inert `.bin` download, never rendered. */
 const GENERIC_FILE_MIME = "application/octet-stream";
-const GENERIC_FILE_EXTENSION = ".bin";
+export const GENERIC_FILE_EXTENSION = ".bin";
 
 export function extensionForMime(mime: string | undefined): string | null {
   if (!mime) return null;

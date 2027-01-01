@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildZip } from "./testing/zip-fixture.ts";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { BASE, api, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
 useIndexServer();
@@ -18,7 +19,7 @@ describe("bot memory API", () => {
       const xlsx = Buffer.from("PK-fake-workbook-bytes");
       writeFileSync(join(workspace, "budget.xlsx"), xlsx);
       writeFileSync(join(workspace, "song.mp3"), "ID3-fake-audio");
-      writeFileSync(join(workspace, "page.html"), "<script>alert(1)</script>");
+      writeFileSync(join(workspace, "invalid.apk"), "<script>alert(1)</script>");
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       const attach = (body: unknown) => fetch(`${BASE}/api/internal/attach-file`, {
         method: "POST",
@@ -67,9 +68,9 @@ describe("bot memory API", () => {
       const missing = await attach({ path: "/home/cua/workspace/none.pdf" });
       expect(missing.status).toBe(404);
       expect(((await missing.json()) as { error: string }).error).toContain("/home/cua/workspace");
-      const unsupported = await attach({ path: "page.html" });
+      const unsupported = await attach({ path: "invalid.apk" });
       expect(unsupported.status).toBe(415);
-      expect(((await unsupported.json()) as { error: string }).error).toContain("Supported:");
+      expect(((await unsupported.json()) as { error: string }).error).toContain("Invalid APK archive");
       expect((await attach({ path: "" })).status).toBe(400);
       expect((await attach({ path: join(home, "outside.pdf") })).status).toBeGreaterThanOrEqual(403);
 
@@ -100,6 +101,46 @@ describe("bot memory API", () => {
     }
   });
 
+  it.each([
+    ["Demo-debug.apk", "application/vnd.android.package-archive"],
+    ["bundle.cab", "application/octet-stream"],
+    ["example.html", "application/octet-stream"],
+  ])("delivers %s unchanged as a private download", async (name, mime) => {
+    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    try {
+      const workspace = workspaceOf(bot.id);
+      mkdirSync(workspace, { recursive: true });
+      const bytes = name.endsWith(".apk")
+        ? buildZip([{ name: "AndroidManifest.xml", data: "<manifest/>" }, { name: "classes.dex", data: Buffer.alloc(16 * 1024 * 1024, 42), method: 0 }])
+        : Buffer.from("<script>alert(1)</script>");
+      writeFileSync(join(workspace, name), bytes);
+      const token = await mintTestCapability(BASE, bot.id, bot.threadId);
+      const attached = await fetch(`${BASE}/api/internal/attach-file`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ path: name }),
+      });
+      expect(attached.status).toBe(200);
+      expect(await attached.json()).toMatchObject({ ok: true, name, bytes: bytes.length });
+      const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
+      const message = dump.body.messages.find((entry: { attachments?: unknown[] }) => entry.attachments?.length);
+      expect(message.attachments).toMatchObject([{ kind: "file", name, mime }]);
+      const serve = (mediaLink: boolean) => fetch(`${BASE}/api/threads/${bot.threadId}/messages/${message.id}/file`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: message.attachments[0].path, media: mediaLink }),
+      });
+      expect((await serve(true)).status).toBe(415);
+      const served = await serve(false);
+      expect(served.status).toBe(200);
+      expect(served.headers.get("content-type")).toBe(mime);
+      expect(served.headers.get("content-disposition")).toContain(`attachment; filename="${name}"`);
+      expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(Buffer.from(await served.arrayBuffer()).equals(bytes)).toBe(true);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
   it("lets a bot send an archive, served only as a download", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
@@ -107,7 +148,7 @@ describe("bot memory API", () => {
       mkdirSync(workspace, { recursive: true });
       const tarball = Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e]);
       writeFileSync(join(workspace, "Site.TAR.GZ"), tarball);
-      writeFileSync(join(workspace, "bundle.cab"), "MSCF");
+      writeFileSync(join(workspace, "missing-manifest.apk"), buildZip([{ name: "classes.dex", data: "test" }]));
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       const attach = (body: unknown) => fetch(`${BASE}/api/internal/attach-file`, {
         method: "POST",
@@ -118,7 +159,7 @@ describe("bot memory API", () => {
       const attached = await attach({ path: "Site.TAR.GZ" });
       expect(attached.status).toBe(200);
       expect(await attached.json()).toMatchObject({ ok: true, name: "Site.TAR.gz", bytes: tarball.byteLength });
-      expect((await attach({ path: "bundle.cab" })).status).toBe(415);
+      expect((await attach({ path: "missing-manifest.apk" })).status).toBe(415);
 
       const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
       const [message] = (dump.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path: string; mime: string; name?: string }> }>)

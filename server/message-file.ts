@@ -381,6 +381,7 @@ export function mimeFor(path: string): string {
     case ".ods": return "application/vnd.oasis.opendocument.spreadsheet";
     case ".odp": return "application/vnd.oasis.opendocument.presentation";
     // Archives are typed by name only and stay downloads: never previewed, never unpacked. foo.tar.gz is a .gz.
+    case ".apk": return "application/vnd.android.package-archive";
     case ".zip": return "application/zip";
     case ".rar": return "application/vnd.rar";
     case ".7z": return "application/x-7z-compressed";
@@ -691,11 +692,12 @@ export function messageFileDisposition(name: string, type: "attachment" | "inlin
 }
 
 /** A transport name must not disguise the bytes' canonical extension (PDF bytes named setup.exe). */
-export function messageFileDownloadName(displayName: string | undefined, canonicalName: string): string {
+export function messageFileDownloadName(displayName: string | undefined, canonicalName: string, storedBinary = false): string {
   const canonical = safeDisplayName(canonicalName);
   if (!displayName) return canonical;
   const display = safeDisplayName(displayName);
   const actualExtension = extname(canonical);
+  if (storedBinary && actualExtension === ".bin") return display;
   if (!actualExtension) return canonical;
   if (extname(display).toLowerCase() === actualExtension.toLowerCase()) return display;
   if (actualExtension.toLowerCase() === ".txt" && downloadsAsCode(display)) return display;

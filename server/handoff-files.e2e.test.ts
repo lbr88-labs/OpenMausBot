@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { buildZip } from "./testing/zip-fixture.ts";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
@@ -23,7 +24,7 @@ async function fixture(test: (f: any) => Promise<void>) {
     const dataDir = session.info.dataDir as string;
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, any> = {};
-    const own = (botId: string, name: string, content: string) => {
+    const own = (botId: string, name: string, content: string | Buffer) => {
       mkdirSync(join(dataDir, "workspaces", botId), { recursive: true });
       writeFileSync(join(dataDir, "workspaces", botId, name), content);
     };
@@ -84,11 +85,24 @@ it("passes a file to a teammate in another folder, and brings back the file it a
   expect(result.attachments[0].path).not.toBe(result.attachments[1].path);
 }), 60_000);
 
-it("refuses a file outside the sender's folders, an unsupported type and too many files, and sends nothing", () => fixture(async f => {
-  f.own(f.sender.id, "run.exe", "echo hi");
+it("returns a direct APK from a teammate without renaming or repacking it", () => fixture(async f => {
+  const name = "Demo-debug.apk";
+  const bytes = buildZip([{ name: "AndroidManifest.xml", data: "<manifest/>" }]);
+  f.own(f.teammate.id, name, bytes);
+  f.plan[f.sender.id] = { steps: [{ arguments: { bot_ids: [f.teammate.id], message: "Return the build." } }], reply: "Requested", resumeReply: "Received" };
+  f.plan[f.teammate.id] = { steps: [{ tool: "attach_file", arguments: { path: name } }], reply: "Build attached" };
+  await f.start();
+  expect((await f.wait()).status).toBe("settled");
+  const result = (await f.messages(f.sender.activeTaskId)).find((message: any) => message.roomRequest?.phase === "result");
+  expect(result.attachments).toMatchObject([{ kind: "file", name, mime: "application/vnd.android.package-archive" }]);
+  expect(readFileSync(result.attachments[0].path)).toEqual(bytes);
+}), 60_000);
+
+it("refuses a file outside the sender's folders, an invalid APK and too many files, and sends nothing", () => fixture(async f => {
+  f.own(f.sender.id, "invalid.apk", "echo hi");
   f.own(f.sender.id, "brief.txt", "kept");
   const send = (files: string[]) => ({ arguments: { bot_ids: [f.teammate.id], message: "Read these.", files }, expectError: true });
-  f.plan[f.sender.id] = { steps: [send(["/etc/hosts"]), send(["run.exe"]), send(["missing.txt"]), send(["a", "b", "c", "d", "e", "f"])], reply: "Nothing was sent" };
+  f.plan[f.sender.id] = { steps: [send(["/etc/hosts"]), send(["invalid.apk"]), send(["missing.txt"]), send(["a", "b", "c", "d", "e", "f"])], reply: "Nothing was sent" };
   f.plan[f.teammate.id] = { reply: "Should not run" };
 
   await f.start();
@@ -96,7 +110,7 @@ it("refuses a file outside the sender's folders, an unsupported type and too man
   const answers = f.turns(f.sender.id)[0].evidence.filter((entry: any) => entry.step?.arguments?.files).map((entry: any) => JSON.stringify(entry.response));
   expect(answers[0]).toContain("/etc/hosts");
   expect(answers[0]).toContain("Nothing was sent");
-  expect(answers[1]).toContain("not a supported attachment type");
+  expect(answers[1]).toContain("Invalid APK archive");
   expect(answers[2]).toContain("no file was found there");
   expect(answers[3]).toMatch(/at most 5/);
   expect(f.turns(f.teammate.id)).toHaveLength(0);

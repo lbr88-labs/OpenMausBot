@@ -148,8 +148,8 @@ export async function readZipDirectory(path: string, maxEntries: number): Promis
 }
 
 /** The first `maxEntries` records of a ZIP, reading at most `maxDirectoryBytes` of its directory, and how many it holds. */
-export function listZipSync(path: string, limits: { maxEntries: number; maxDirectoryBytes: number }): { total: number; records: ZipRecord[] } {
-  const fd = openSync(path, "r");
+export function listZipSync(path: string | number, limits: { maxEntries: number; maxDirectoryBytes: number }): { total: number; records: ZipRecord[] } {
+  const fd = typeof path === "number" ? path : openSync(path, "r");
   try {
     const size = fstatSync(fd).size;
     const tail = Buffer.alloc(Math.min(size, MAX_EOCD_BYTES));
@@ -162,7 +162,7 @@ export function listZipSync(path: string, limits: { maxEntries: number; maxDirec
     if (records.length !== wanted) throw new Error("The archive directory is invalid.");
     return { total: entryCount, records };
   } finally {
-    closeSync(fd);
+    if (typeof path === "string") closeSync(fd);
   }
 }
 

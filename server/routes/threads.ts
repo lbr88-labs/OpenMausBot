@@ -344,6 +344,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
 
       let roots: string[];
       let downloadName: string | undefined;
+      let storedBinary = false;
       const botAttachment = message.role === "bot"
         ? message.attachments?.find((attachment) => attachment.path === href)
         : undefined;
@@ -357,6 +358,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         }
         roots = [ATTACHMENTS_DIR];
       } else if (botAttachment) {
+        storedBinary = botAttachment.kind === "file" && botAttachment.mime === "application/octet-stream";
         downloadName = botAttachment.kind === "file" ? botAttachment.name : undefined;
         roots = [ATTACHMENTS_DIR];
       } else {
@@ -405,6 +407,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           const copy = name && history ? deliveredCopy(history, linkedMessage, name, href) : null;
           if (copy) {
             file = await openMessageFile(copy.path, [ATTACHMENTS_DIR], maxBytes);
+            storedBinary = copy.kind === "file" && copy.mime === "application/octet-stream";
             downloadName = copy.name;
           } else if (code === "outside_workspace" && ownerCanOpenOutside) {
             if (body?.allowOutsideWorkspace === true && body?.listFolder !== true) {
@@ -460,7 +463,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           ...(mediaGrant ? { "accept-ranges": "bytes" } : {}),
           "content-disposition": mediaGrant
             ? messageFileDisposition(messageFileDownloadName(downloadName, file.name), "inline")
-            : inline ? "inline" : messageFileDisposition(messageFileDownloadName(downloadName, file.name)),
+            : inline ? "inline" : messageFileDisposition(messageFileDownloadName(downloadName, file.name, storedBinary)),
           "cache-control": "private, no-store",
           "cdn-cache-control": "no-store",
           "cloudflare-cdn-cache-control": "no-store",
