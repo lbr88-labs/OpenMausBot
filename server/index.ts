@@ -91,7 +91,7 @@ import { createPersonStop } from "./host/person-stop.ts"; import { createTurnOrd
 import { createQueuedNotes, createWaitWords } from "./host/wait-words.ts";
 import { applyToolItemUpdate, createToolTurnMessages, startToolActivity } from "./host/tool-turn-messages.ts";
 import { discardParkedFiles, landTurnFiles, parkedFilesKey, settleParkedFiles, takeParkedFiles, type ParkedTurnAttachment } from "./host/turn-attachments.ts"; import { createChiefReviews, decideReviewVisibility, isPrivateChiefResult, parkChiefFile, unclaimedReviewCards, visibleFinishedReply, type ChiefReview } from "./host/chief-review.ts";
-import { createReplyVoiceNotes } from "./host/reply-voice-notes.ts";
+import { createReplyVoiceNotes, wantsReplyVoiceNote } from "./host/reply-voice-notes.ts";
 import { liveDenialMessage, oneAnswerPerRequest, runtimeRequestCardFields } from "./request-card.ts";
 import { createCardAnswering } from "./card-answering.ts";
 import { TurnAllowStore, turnAllowKeyForRequest } from "./turn-allow.ts";
@@ -1803,7 +1803,7 @@ function agentsIntegration(
   const bot = store.bot(botId), speaking = botForThread(botId, threadId) ?? bot;
   // Only advertises the tools; the routes behind them refuse regardless.
   const host = { skillAuthoring: skillAuthoringEnabled(cfg), skillBurger: skillBurgerEnabled(cfg), sharedComputers: botLending(), cloudHome: Boolean(CLOUD_HOME), team: Boolean(CLOUD_TEAM), board: Boolean(CLOUD_TEAM),
-    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, hindsight: Boolean(bot) && bot!.memoryEnabled !== false && hindsightUseHere(threadId) !== null, callPhone: callPhoneHere(botId), meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, inlinePages: pagesInReply(threadId), localVm: localVmAvailability.available(), moveAsk: moveAsks?.offered(botId), teammateSkills: liveTeammateSkillsMode() };
+    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false && !wantsReplyVoiceNote(speaking ?? {}, cfg), speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, hindsight: Boolean(bot) && bot!.memoryEnabled !== false && hindsightUseHere(threadId) !== null, callPhone: callPhoneHere(botId), meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, inlinePages: pagesInReply(threadId), localVm: localVmAvailability.available(), moveAsk: moveAsks?.offered(botId), teammateSkills: liveTeammateSkillsMode() };
   return { ...agentsProxyLaunch(), env: agentsServerEnv({ threadId, bot: bot ? { ...bot, memoryEnabled: builtInMemoryOn(bot, threadId) } : { id: botId }, room: Boolean(store.groupByThread(threadId)), meeting: meetingHost.askOnly(threadId), teamComputer: Boolean(bot && inheritedTeamComputer(bot)), botDriven: automated || botDrivenConversation(store.taskByThread(botId, threadId)), host },
     { generation, depth, skillAuthoring, roomHandoffId, ...(hostFiles && !CLOUD_HOME && !HOSTED_WORKSPACE ? { deliversSavedFiles: true } : {}) },
     (turn) => mintInternalCapability({ botId, threadId, kind: "agents", chatFeedback, createdBots: 0, openedThreads: 0, ...turn }), `http://127.0.0.1:${PORT}`) };

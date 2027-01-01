@@ -15,11 +15,11 @@ it("follows the Voice setting unless the bot made its own choice", () => {
 
 it("speaks a long reply up to the last sentence that fits the note limit", () => {
   const sentence = "This sentence is exactly fifty characters long ok. ";
-  const words = replyNoteWords(sentence.repeat(40));
+  const words = replyNoteWords(sentence.repeat(100));
   expect(words.length).toBeLessThanOrEqual(VOICE_NOTE_MAX_CHARS);
   expect(words.length).toBeGreaterThan(VOICE_NOTE_MAX_CHARS - sentence.length);
   expect(words.endsWith("ok.")).toBe(true);
-  const unbroken = replyNoteWords("word ".repeat(400));
+  const unbroken = replyNoteWords("word ".repeat(1000));
   expect(unbroken.length).toBeLessThanOrEqual(VOICE_NOTE_MAX_CHARS + 1);
   expect(unbroken.endsWith("word…")).toBe(true);
   expect(replyNoteWords("The **report** is [here](https://example.com).")).toBe("The report is here.");
@@ -105,7 +105,7 @@ it("speaks a failed turn's progress first and its ending whole", async () => {
   expect(deps.speak).toHaveBeenCalledWith(expect.anything(), "Half the export is done. I stopped before finishing: the export step crashed", undefined);
   expect(messages[0]!.attachments).toHaveLength(1);
   const ending = "I stopped before finishing: it broke.";
-  const long = endedTurnNoteWords("word ".repeat(400), ending);
+  const long = endedTurnNoteWords("word ".repeat(1000), ending);
   expect(long.length).toBeLessThanOrEqual(VOICE_NOTE_MAX_CHARS);
   expect(long.endsWith(ending)).toBe(true);
 });

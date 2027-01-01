@@ -9,8 +9,8 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { speakable } from "../tts/speech-text.ts";
 import { landTurnFiles } from "./turn-attachments.ts";
 
-/** The longest note, the same bound send_voice_note keeps. */
-export const VOICE_NOTE_MAX_CHARS = 1000;
+/** The longest automatic reply voice note, kept below provider single-request limits (e.g. OpenAI 4096, ElevenLabs v3 5000). */
+export const VOICE_NOTE_MAX_CHARS = 4000;
 
 /** A bot's own switch wins; without one it follows the installation's Voice setting. */
 export function wantsReplyVoiceNote(bot: Pick<BotRecord, "voiceNoteEveryReply">, cfg: AppConfig): boolean {
