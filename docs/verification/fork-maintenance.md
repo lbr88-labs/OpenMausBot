@@ -6,9 +6,9 @@ Run the pnpm `install` command with `--frozen-lockfile --ignore-scripts`. Use a 
 ## Integration
 
 Merge upstream into the fork, retaining the fork's workflows. The source baseline for this integration is
-`e1db4f961` (0.1.227). The package and data format release record stay at 0.1.221 because changing the package
+`87ee1ed69` (0.1.227). The package and data format release record stay at 0.1.221 because changing the package
 version on main starts a release build. The data format still writes 2 and reads through 3. Use
-`0.1.227-lbr3` for the next local image of that baseline, incrementing the suffix if used.
+`0.1.227-lbr6` for the next local image of that baseline, incrementing the suffix if used.
 Do not tag, publish or deploy through release workflows. Confirm that the workflow directory matches the previous fork tip
 and the application version has not changed before pushing. For a future release, check the sparse checkout
 includes the modules imported by the release scripts, including `scripts/ci-version-bump.mjs`.
@@ -21,6 +21,10 @@ The application, Miniflare and standalone relay use ws 8.23.4 to bound frame pro
 Keep js-yaml at 4.3.3 or later on the 4.x line for bounded sequence keys. Install the relay separately
 with frozen dependencies and lifecycle scripts disabled.
 
+The optional app watch is off by default. The separate broker needs migration 0008 before using follow-only bindings.
+The server image does not run broker migrations. Keep the automatic voice note guard and verify that watch prompts
+retain current-chat and pinned destinations.
+
 ## Verification
 
 Run the following from the repository root and compare the resulting main tree with the tested tree.
@@ -31,6 +35,7 @@ pnpm exec vitest run server/routes/event-feed.test.ts server/phone-relay.test.ts
 pnpm exec tsc -p tsconfig.server.json
 pnpm exec tsc -p tsconfig.json
 pnpm exec tsc -p packages/phone-protocol/tsconfig.json
+pnpm exec vitest run server/system-prompt.test.ts server/records-block.test.ts server/host/reply-voice-notes.test.ts server/app-triggers-watches.test.ts
 pnpm exec vitest run scripts/testing/verification-docs.test.ts server/runtime/envelope.test.ts server/runtime-coordinator.test.ts
 pnpm exec vitest run server/drivers/agents-catalog-wire.test.ts server/drivers/agents-bridge-wire.test.ts server/tool-schema-profile.test.ts
 pnpm exec vitest run scripts/testing/dependency-advisories.test.ts server/email/inline-images.test.ts src/components/ChatMarkdown.test.ts
