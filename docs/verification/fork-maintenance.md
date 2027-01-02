@@ -6,9 +6,9 @@ Run the pnpm `install` command with `--frozen-lockfile --ignore-scripts`. Use a 
 ## Integration
 
 Merge upstream into the fork, retaining the fork's workflows. The source baseline for this integration is
-`87ee1ed69` (0.1.227). The package and data format release record stay at 0.1.221 because changing the package
+`5c6a88e7a` (0.1.228). The package and data format release record stay at 0.1.221 because changing the package
 version on main starts a release build. The data format still writes 2 and reads through 3. Use
-`0.1.227-lbr6` for the next local image of that baseline, incrementing the suffix if used.
+`0.1.228-lbr1` for the next local image of that baseline, incrementing the suffix if used.
 Do not tag, publish or deploy through release workflows. Confirm that the workflow directory matches the previous fork tip
 and the application version has not changed before pushing. For a future release, check the sparse checkout
 includes the modules imported by the release scripts, including `scripts/ci-version-bump.mjs`.
@@ -89,3 +89,21 @@ Build the verified main revision, retain the previous image and configuration, a
 server only after active browser sessions finish. Repeat the checks against an isolated instance
 of that image. If a tab exits or author controls disappear, restore the previous image and
 configuration and verify server health. Image rollout and rollback are unverified here.
+
+## Server integration for 0.1.228
+
+Use the frozen setup above. Retain the deployed standing voice route and the native browser root guard.
+The server accepts an optional GPU build argument. Leave it empty for a CPU-only deployment.
+Keep the existing workflow files. The contributor workflow in the upstream project uses a different event.
+No data-format change is required. Check the image revision, configuration, mounts, active sessions and
+server health before switching. Run the browser checks above with no existing browser sessions.
+
+```sh
+pnpm exec vitest run server/app-triggers.test.ts server/app-trigger-accounts.test.ts server/routines-alert-once.test.ts
+pnpm exec vitest run server/host/voice-route.test.ts server/handoff-new-thread-model.e2e.test.ts server/bot-box/env.test.ts
+pnpm exec vitest run server/question-card-typed-line.e2e.test.ts server/automation-reports.e2e.test.ts
+```
+
+Confirm that the results destination survives a reload and clears on a switch to main. Check that the voice
+route stays server-only. For recovery use the prior immutable image with its saved configuration, repeat the
+health and voice checks, and follow the source rollback instructions above. Live recovery is unverified.

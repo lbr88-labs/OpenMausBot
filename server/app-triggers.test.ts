@@ -105,6 +105,18 @@ describe("AppTriggerManager", () => {
     }
   });
 
+  it("retains a results destination across reloads and clears it when switching to main", async () => {
+    const options = { canChooseEventThread: (_bot: string, id: string) => id === "results" };
+    const triggers = manager(options);
+    const saved = await gmailTrigger(triggers);
+    await triggers.update(saved.id, { destination: "results" });
+    const restarted = manager(options);
+    expect(restarted.snapshot().triggers[0]?.destination).toBe("results");
+    expect(restarted.snapshot().triggers[0]?.preferredThreadId).toBeUndefined();
+    await restarted.update(saved.id, { destination: "main" });
+    expect(manager(options).snapshot().triggers[0]?.destination).toBeUndefined();
+  });
+
   it("runs an app event in isolation and sends its report to the chosen available conversation", async () => {
     const options = { canChooseEventThread: (_botId: string, id: string) => id === "orders" || id === "chief-main" };
     const triggers = manager(options);
@@ -490,6 +502,8 @@ describe("an automation that a watch does better", () => {
     expect(asked).toEqual([]);
     expect(await submit({}, update({ instructions: "Tell me everything." }))).toEqual({ status: 200, body: { state: "unchanged", text: `Nothing was changed. Watch it.${MORE}` } });
     expect([host.manager.get(id)!.prompt, asked]).toEqual(["Tell me what came in.", [[{ botId: "scout", threadId: "thread-1", own: true }, { app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", account: host.manager.get(id)!.accountId, existing: true }]]]);
+    await submit({}, update({ instructions: "Tell me everything.", account: "support" }));
+    expect(asked[1], "the account it is changed to").toMatchObject([{}, { account: "support", existing: true }]);
     expect((await submit({ watchAppCannot: true }, update({ instructions: "Label each one." }))).status).toBe(201);
 
     asked.length = 0;
