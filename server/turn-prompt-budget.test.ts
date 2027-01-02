@@ -11,8 +11,8 @@ import { setupSystemPrompt } from "./setup-mode.ts";
 import { computerSelectionPrompt } from "./surface.ts";
 import { memoryRulesPrompt, workspaceDir } from "./workspace.ts";
 import {
-  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt,
-  computerPrompt, longCommandsPrompt, type ComputerPromptKind, type PromptPart,
+  AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT, TEAM_MEMORY_PROMPT, botPersona, buildSystemPrompt,
+  computerPrompt, longCommandsPrompt, triggerPrompt, type ComputerPromptKind, type PromptPart,
 } from "./system-prompt.ts";
 
 const BOT = { id: "bot-budget", name: "Kiwi" };
@@ -25,7 +25,7 @@ function directChatParts(setup: boolean): PromptPart[] {
     // Both used to ride the volatile note; they are the same every turn, so the stable half carries them now.
     { id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() },
     { id: "credential", label: "Credentials", text: CREDENTIAL_PROMPT },
-    { id: "routine", label: "Triggers", text: TRIGGER_PROMPT },
+    { id: "routine", label: "Triggers", text: triggerPrompt(true, true) },
     { id: "profile", label: "Profile changes", text: PROFILE_PROMPT },
     { id: "team-memory", label: "Team memory", text: TEAM_MEMORY_PROMPT },
   ];
@@ -80,8 +80,9 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer-selection": 1196,
   "credential": 840,
   // +308 on purpose: a schedule whose check usually finds nothing gets a script, so its quiet ticks cost no AI tokens.
-  // +187 on purpose: destination names the main chat, a Results chat, another bot, or a pinned thread.
-  "routine": 3119,
+  // +544 on purpose, on the desktop app only: a scheduled automation needs the computer awake and the app open, and the bot says so.
+  // Include all four report destinations alongside the desktop scheduling guidance.
+  "routine": 3606,
   "profile": 931,
   "team-memory": 315,
   // Both sandbox kinds carry +130 bytes on purpose: the person's own files (C:\Users\…, /Users/…, Desktop) are reached only on This computer.
@@ -90,11 +91,11 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "computer:box": 3816,
   "computer:vps": 4460,
   "computer:local": 4769,
-  "claude:direct-chat": 6838,
-  "claude:setup-chat": 9234,
+  "claude:direct-chat": 7325,
+  "claude:setup-chat": 9681,
   "claude:volatile-note": 178,
-  "codex:direct-chat": 6838,
-  "codex:setup-chat": 9234,
+  "codex:direct-chat": 7325,
+  "codex:setup-chat": 9681,
   "codex:resumed-instructions": 213,
   "codex:volatile-note": 97,
 };
